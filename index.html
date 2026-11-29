@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ink Remote</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+/* Layout: one phone-width column — status strip, add stories, connect a channel, the queue, the channels. */
+:root {
+  --bg: #f5f6f9; --card: #ffffff; --fg: #15161c; --fg2: #555867; --fg3: #7c7f8e; --line: #e3e5ec;
+  --accent: #e5246f; --accent-ink: #ffffff; --ok: #12804a; --warn: #b86a00; --bad: #c62f3a; --chip: #eef0f5;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif; --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root { --bg: #111217; --card: #1a1c23; --fg: #ececf2; --fg2: #a9abb8; --fg3: #7e8090; --line: #2b2d37; --accent: #ff4f8f; --accent-ink: #1a0a12; --ok: #49c483; --warn: #f0a94b; --bad: #ff6b72; --chip: #24262f; color-scheme: dark; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font: 700 24px/1.1 var(--display); margin: 0; letter-spacing: -.01em; }
+h1 span { color: var(--accent); }
+h2 { font: 700 15px/1.2 var(--display); margin: 0; }
+.sub { color: var(--fg3); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+button { font: 600 14px var(--body); border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 9px 14px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+textarea, input { width: 100%; font: 15px/1.45 var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+textarea { min-height: 110px; resize: vertical; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--chip); color: var(--fg2); }
+.pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.code { font: 700 30px/1 var(--display); letter-spacing: .12em; text-align: center; padding: 12px; border: 2px dashed var(--accent); border-radius: 12px; }
+.list { display: flex; flex-direction: column; }
+.item { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item .h { font-weight: 600; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.item .m { grid-column: 1 / -1; color: var(--fg3); font-size: 12.5px; overflow-wrap: anywhere; }
+.item a { color: var(--accent); }
+.nums { font-variant-numeric: tabular-nums; color: var(--fg2); font-size: 13px; text-align: right; }
+.msg { font-size: 13px; color: var(--fg2); min-height: 1em; }
+.msg.bad { color: var(--bad); }
+details summary { cursor: pointer; color: var(--fg2); font-size: 13px; }
+.muted { color: var(--fg3); font-size: 13px; }
+@media (prefers-reduced-motion: no-preference) { .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Ink <span>Remote</span></h1><div class="sub" id="seen">Not connected yet</div></div>
+    <button id="reload" title="Read the status again">↻</button>
+  </header>
+
+  <section class="card" id="setup" hidden>
+    <h2>Connect this device</h2>
+    <p class="muted">Paste your ink-lab GitHub token (Contents: read and write). It stays in this browser on this device only.</p>
+    <input id="token" type="password" placeholder="github_pat_…" autocomplete="off">
+    <div class="row"><button class="primary" id="saveToken">Save</button><span class="msg" id="setupMsg"></span></div>
+  </section>
+
+  <section class="card" id="statusCard" hidden>
+    <div class="row between"><h2>The engine</h2><span id="engine"></span></div>
+    <div class="row" id="counts"></div>
+    <div class="row"><button id="pause">Pause</button><button id="resume">Resume</button><span class="msg" id="ctlMsg"></span></div>
+  </section>
+
+  <section class="card" id="addCard" hidden>
+    <h2>Add stories</h2>
+    <textarea id="topics" placeholder="One headline per line, for example&#10;Mike Love, Beach Boys co-founder, dies at 85&#10;Tyra Banks and Law Roach | the Made by Tyra shirt after she said she put him on TV"></textarea>
+    <div class="muted">After a |, optionally say what the story is about. Ink picks the channel.</div>
+    <div class="row"><button class="primary" id="send">Send to the queue</button><span class="msg" id="sendMsg"></span></div>
+  </section>
+
+  <section class="card" id="connectCard" hidden>
+    <h2>Connect a channel</h2>
+    <div id="connectBody" class="muted">Ink asks Google for a short code. Then you open google.com/device on this phone, type the code and pick the channel.</div>
+    <div class="row"><button id="connect">Get a code</button><button id="cancel" hidden>Cancel</button><span class="msg" id="connMsg"></span></div>
+  </section>
+
+  <section class="card" id="queueCard" hidden>
+    <div class="row between"><h2>Queue</h2><span class="muted" id="qCount"></span></div>
+    <div class="list" id="queue"></div>
+  </section>
+
+  <section class="card" id="chanCard" hidden>
+    <h2>Channels</h2>
+    <div class="list" id="chans"></div>
+  </section>
+
+  <details id="forget" hidden><summary>This device</summary><p><button id="forgetBtn">Forget the token on this device</button></p></details>
+</main>
+<script>
+const REPO = 'amedaadwa/ink-lab', API = `https://api.github.com/repos/${REPO}/contents/`;
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let token = ''; try { token = localStorage.getItem('inkRemoteToken') || ''; } catch {}
+const hdr = () => ({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
+const b64 = (t) => btoa(unescape(encodeURIComponent(t))), unb64 = (s) => decodeURIComponent(escape(atob(String(s || '').replace(/\n/g, ''))));
+async function getFile(path) { const r = await fetch(API + path + '?t=' + Date.now(), { headers: hdr(), cache: 'no-store' }); if (r.status === 404) return null; if (r.status === 401 || r.status === 403) throw new Error('The token was refused — check it, or make a new one for ink-lab.'); if (!r.ok) throw new Error(`GitHub answered ${r.status}`); const j = await r.json(); return { sha: j.sha, text: unb64(j.content) }; }
+async function putFile(path, text, message, sha) { const r = await fetch(API + path, { method: 'PUT', headers: hdr(), body: JSON.stringify({ message, content: b64(text), ...(sha ? { sha } : {}) }) }); if (!r.ok) throw new Error(r.status === 409 ? 'Someone else wrote at the same moment — try again.' : `GitHub answered ${r.status}`); }
+// add lines to an inbox file (keeps what Ink has not taken yet)
+async function append(path, head, lines, message) { for (let i = 0; i < 3; i++) { try { const f = await getFile(path); const cur = (f?.text || head).replace(/\s*$/, '\n'); await putFile(path, cur + lines.join('\n') + '\n', message, f?.sha); return; } catch (e) { if (i === 2 || !/same moment/.test(e.message)) throw e; } } }
+const TOPICS_HEAD = '# Ink Remote — write one headline per line (optional: | what it is about). Ink adds them to the queue within a minute, then clears this file.\n';
+const CONTROL_HEAD = '# Ink Remote — one command per line: pause · resume · connect · cancel connect · stats. Ink runs them within a minute, then clears this file.\n';
+
+const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+const STATE = { waiting: ['Waiting', ''], making: ['Making', 'warn'], rendering: ['Rendering', 'warn'], uploading: ['Uploading', 'warn'], published: ['Published', 'ok'], scheduled: ['Scheduled', 'ok'], needs: ['Needs you', 'bad'], failed: ['Failed', 'bad'] };
+const num = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(n);
+
+let S = null, pollTimer = null;
+async function load() {
+  if (!token) { show(false); return; }
+  show(true);
+  try {
+    const f = await getFile('remote/status.json');
+    if (!f) { $('seen').textContent = 'Connected — Ink has not written its status yet (it needs Ink 1.6.0 with the token in Settings)'; return; }
+    S = JSON.parse(f.text); render();
+  } catch (e) { $('seen').textContent = e.message; }
+}
+function show(on) { $('setup').hidden = on; for (const id of ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard', 'forget']) $(id).hidden = !on; }
+function render() {
+  const fresh = Date.now() - S.at < 5 * 60000;
+  $('seen').textContent = `Ink wrote ${ago(S.at)}`;
+  $('engine').innerHTML = !fresh ? '<span class="pill warn"><span class="dot"></span>Mac quiet — asleep or Chrome closed?</span>' : S.paused ? '<span class="pill warn"><span class="dot"></span>Paused</span>' : '<span class="pill ok"><span class="dot"></span>Running</span>';
+  const by = {}; for (const i of S.items || []) by[i.state] = (by[i.state] || 0) + 1;
+  $('counts').innerHTML = Object.entries(STATE).filter(([k]) => by[k]).map(([k, [l, c]]) => `<span class="pill ${c}">${l} ${by[k]}</span>`).join('') || '<span class="muted">The queue is empty.</span>';
+  const items = [...(S.items || [])].reverse();
+  $('qCount').textContent = items.length ? `${items.length} stories` : '';
+  $('queue').innerHTML = items.slice(0, 40).map((i) => { const [l, c] = STATE[i.state] || [i.state, '']; return `<div class="item"><div class="h">${esc(i.headline)}</div><span class="pill ${c}">${esc(l)}</span><div class="m">${esc(i.channel || 'no channel yet')}${i.why ? ' · ' + esc(i.why) : i.stage && ['making', 'rendering'].includes(i.state) ? ' · ' + esc(i.stage) : ''}${/^https:\/\//.test(i.url || '') ? ` · <a href="${esc(i.url)}" target="_blank" rel="noopener">watch</a>` : ''}</div></div>`; }).join('') || '<div class="muted">Nothing yet.</div>';
+  $('chans').innerHTML = (S.channels || []).map((c) => `<div class="item"><div class="h">${esc(c.title || c.id)}</div><div class="nums">${num(c.subs)} subs · ${num(c.views)} views</div><div class="m">${c.connected ? '' : '<b>not connected</b> · '}${esc(c.topic || 'no topic')}${c.account ? ' · ' + esc(c.account) : ''}</div></div>`).join('') || '<div class="muted">No channels yet.</div>';
+  const k = S.connect;
+  if (k && k.state === 'waiting' && k.code && Date.now() < k.expires) {
+    $('connectBody').innerHTML = `<div>Open <a href="https://www.google.com/device" target="_blank" rel="noopener">google.com/device</a>, enter this code, pick the channel and allow:</div><div class="code">${esc(k.code)}</div><div class="muted">Works until ${new Date(k.expires).toLocaleTimeString()}. Ink adds the channel by itself.</div>`;
+    $('cancel').hidden = false;
+  } else {
+    $('cancel').hidden = true;
+    $('connectBody').innerHTML = k?.state === 'done' && Date.now() - S.at < 30 * 60000 ? `<span class="pill ok"><span class="dot"></span>${esc(k.channel)} connected</span>` : k?.state === 'failed' || k?.state === 'denied' ? `<span class="pill bad">${esc(k.error || 'Google sign-in was not allowed')}</span>` : 'Ink asks Google for a short code. Then you open google.com/device on this phone, type the code and pick the channel.';
+  }
+}
+// after a command: look every 15 s for 3 minutes, so the code or the change shows up
+function watch() { clearInterval(pollTimer); let n = 0; pollTimer = setInterval(() => { load(); if (++n >= 12) clearInterval(pollTimer); }, 15000); }
+
+$('saveToken').onclick = async () => { token = $('token').value.trim(); $('setupMsg').textContent = 'Checking…'; try { await getFile('README.md'); try { localStorage.setItem('inkRemoteToken', token); } catch {} $('setupMsg').textContent = ''; load(); } catch (e) { $('setupMsg').textContent = e.message; $('setupMsg').className = 'msg bad'; } };
+$('forgetBtn').onclick = () => { try { localStorage.removeItem('inkRemoteToken'); } catch {} token = ''; S = null; $('seen').textContent = 'Not connected yet'; show(false); };
+$('reload').onclick = load;
+async function command(c, msgEl, done) { msgEl.textContent = 'Sending…'; msgEl.className = 'msg'; try { await append('inbox/control.txt', CONTROL_HEAD, [c], `Ink Remote: ${c}`); msgEl.textContent = done; watch(); } catch (e) { msgEl.textContent = e.message; msgEl.className = 'msg bad'; } }
+$('pause').onclick = () => command('pause', $('ctlMsg'), 'Sent — Ink pauses within a minute.');
+$('resume').onclick = () => command('resume', $('ctlMsg'), 'Sent — Ink resumes within a minute.');
+$('connect').onclick = () => command('connect', $('connMsg'), 'Asked — the code appears here within a minute.');
+$('cancel').onclick = () => command('cancel connect', $('connMsg'), 'Cancelled.');
+$('send').onclick = async () => {
+  const lines = $('topics').value.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  if (!lines.length) { $('sendMsg').textContent = 'Write at least one headline.'; return; }
+  $('send').disabled = true; $('sendMsg').textContent = 'Sending…'; $('sendMsg').className = 'msg';
+  try { await append('inbox/topics.txt', TOPICS_HEAD, lines, `Ink Remote: ${lines.length} topic(s)`); $('topics').value = ''; $('sendMsg').textContent = `Sent ${lines.length} — Ink adds them within a minute.`; watch(); }
+  catch (e) { $('sendMsg').textContent = e.message; $('sendMsg').className = 'msg bad'; }
+  $('send').disabled = false;
+};
+load();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
