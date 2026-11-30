@@ -92,6 +92,7 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
     <div class="tiles" id="tiles"></div>
     <div><div class="muted" style="margin-bottom:6px">Views gained per day (all channels)</div><div class="bars" id="bars"></div><div class="barlab" id="barlab"></div></div>
     <div class="row"><button class="primary" id="statsRefresh">Refresh</button><span class="msg" id="statsMsg"></span></div>
+    <details id="keyBox"><summary>YouTube API key (live numbers without the Mac)</summary><p class="muted">With a YouTube Data API key, Refresh reads YouTube directly from this device — the Mac can be off. The key stays in this browser only.</p><div class="row"><input id="ytKey" type="password" placeholder="AIza…" autocomplete="off" style="flex:1;min-width:0"><button id="saveKey">Save</button></div><div class="msg" id="keyMsg"></div></details>
   </section>
   <section class="card" id="statsChans" hidden><h2>Channels</h2><div id="schans"></div></section>
   <section class="card" id="statsVids" hidden>
@@ -220,10 +221,47 @@ const change = (h, k, span) => { if (!h?.length) return null; const now = h[h.le
 const delta = (n) => n == null ? '' : `<span class="${n > 0 ? 'up' : n < 0 ? 'down' : 'muted'}">${n > 0 ? '+' : n < 0 ? '−' : '±'}${num(Math.abs(n))}</span>`;
 const rising = (v) => { const h = v.hist || []; if (h.length < 2) return null; const end = h[h.length - 1], from = Math.max(end[0] - DAY, h[0][0]), span = (end[0] - from) / HOUR; return span < 0.5 ? null : (end[1] - at(h, from, 1)) / span; };
 const vAge = (t) => { const h = (Date.now() - t) / HOUR; return h < 1 ? 'just now' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+
+// the Mac's numbers (with Analytics) and the cloud's hourly numbers (GitHub Actions) together: the newest
+// numbers win, the histories are joined (one point per half hour)
+function mergeHist(a = [], b = []) { const all = [...a, ...b].sort((x, y) => x[0] - y[0]), out = []; for (const r of all) { const l = out[out.length - 1]; if (l && r[0] - l[0] < 30 * 60e3) out[out.length - 1] = r; else out.push(r); } return out; }
+function mergeStats(A, B) {
+  if (!A) return B; if (!B) return A;
+  const out = { at: Math.max(A.at || 0, B.at || 0), channels: {}, videos: {} };
+  for (const k of ['channels', 'videos']) for (const id of new Set([...Object.keys(A[k] || {}), ...Object.keys(B[k] || {})])) {
+    const a = A[k]?.[id], b = B[k]?.[id];
+    if (!a || !b) { out[k][id] = a || b; continue; }
+    const newer = (b.hist?.at(-1)?.[0] || 0) > (a.hist?.at(-1)?.[0] || 0) ? b : a, other = newer === a ? b : a;
+    out[k][id] = { ...other, ...newer, topic: newer.topic || other.topic, a: a.a || b.a, analytics: a.analytics || b.analytics, hist: mergeHist(a.hist, b.hist) };
+  }
+  return out;
+}
+// live: read YouTube right now with the key on this device (public numbers only)
+let ytKey = ''; try { ytKey = localStorage.getItem('inkYtKey') || ''; } catch {}
+let live = null;
+async function ytGet(path, q) { const u = new URL(`https://www.googleapis.com/youtube/v3/${path}`); for (const [k, v] of Object.entries({ ...q, key: ytKey })) u.searchParams.set(k, v); const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error?.message || `YouTube answered ${r.status}`); return j; }
+async function liveRead() {
+  const ids = Object.keys(ST?.channels || {}); if (!ids.length) throw new Error('no channels known yet');
+  const now = Date.now(), L = { at: now, channels: {}, videos: {} };
+  const c = await ytGet('channels', { part: 'snippet,statistics', id: ids.slice(0, 50).join(','), maxResults: 50 });
+  for (const x of c.items || []) { const s = x.statistics || {}, row = [now, +s.subscriberCount || 0, +s.viewCount || 0, +s.videoCount || 0]; L.channels[x.id] = { title: x.snippet?.title || '', subs: row[1], views: row[2], videos: row[3], hist: [row] }; }
+  for (const id of Object.keys(L.channels)) {
+    const p = await ytGet('playlistItems', { part: 'contentDetails', playlistId: 'UU' + id.slice(2), maxResults: 50 }).catch(() => ({ items: [] }));
+    const vids = (p.items || []).map((x) => x.contentDetails?.videoId).filter(Boolean); if (!vids.length) continue;
+    const v = await ytGet('videos', { part: 'snippet,statistics', id: vids.join(','), maxResults: 50 });
+    for (const x of v.items || []) { const s = x.statistics || {}, row = [now, +s.viewCount || 0, +s.likeCount || 0, +s.commentCount || 0]; L.videos[x.id] = { ch: id, title: x.snippet?.title || '', pub: Date.parse(x.snippet?.publishedAt) || 0, views: row[1], likes: row[2], comments: row[3], hist: [row] }; }
+    const sum = Object.values(L.videos).filter((q) => q.ch === id).reduce((a, q) => a + q.views, 0); if (sum > L.channels[id].views) { L.channels[id].views = sum; L.channels[id].hist[0][2] = sum; }
+  }
+  return L;
+}
 async function loadStats() {
   if (!token) return;
-  try { const f = await getFile('stats/latest.json'); if (!f) { $('statsAt').textContent = 'Ink has not shared its stats yet'; return; } ST = JSON.parse(f.text); renderStats(); }
-  catch (e) { $('statsAt').textContent = e.message; }
+  try {
+    const [f, g] = await Promise.all([getFile('stats/latest.json'), getFile('stats/cloud.json').catch(() => null)]);
+    const mac = f ? JSON.parse(f.text) : null, cloud = g ? JSON.parse(g.text) : null;
+    if (!mac && !cloud) { $('statsAt').textContent = 'No stats shared yet'; return; }
+    ST = mergeStats(mac, cloud); if (live) ST = mergeStats(ST, live); renderStats();
+  } catch (e) { $('statsAt').textContent = e.message; }
 }
 function spark(h, color) {
   if (!h || h.length < 2) return '<svg viewBox="0 0 300 34" preserveAspectRatio="none"></svg>';
@@ -257,11 +295,19 @@ function renderStats() {
   const ct = Object.fromEntries(chans.map((c) => [c.id, c]));
   $('svids').innerHTML = vids.slice(0, 60).map((v) => `<a class="vid" href="https://www.youtube.com/shorts/${encodeURIComponent(v.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><div><div class="vt">${esc(v.title)}</div><div class="vm">${esc(ct[v.ch]?.title || '')} · ${vAge(v.pub)}${v.rise != null && v.rise >= 0.5 ? ` · ↑${num(Math.round(v.rise))}/h` : ''}</div></div><div class="vn"><b>${num(v.views)}</b>${delta(v.gain)}<div class="vm">${num(v.likes)} ♥ · ${num(v.comments)} 💬</div></div></a>`).join('') || '<div class="muted">No Shorts yet.</div>';
 }
+$('ytKey').value = ytKey ? '••••••••' : '';
+$('saveKey').onclick = async () => { const k = $('ytKey').value.trim(); if (!k || k.startsWith('•')) return; ytKey = k; $('keyMsg').textContent = 'Checking…'; try { await ytGet('channels', { part: 'id', id: 'UC_x5XG1OV2P6uZZ5FSM9Ttw' }); try { localStorage.setItem('inkYtKey', k); } catch {} $('ytKey').value = '••••••••'; $('keyMsg').textContent = 'Saved ✓ — Refresh now reads YouTube directly.'; } catch (e) { ytKey = ''; $('keyMsg').textContent = e.message; $('keyMsg').className = 'msg bad'; } };
 for (const b of document.querySelectorAll('#range button')) b.onclick = () => { range = b.dataset.r; try { localStorage.setItem('inkStatsRange', range); } catch {} renderStats(); };
 $('vsort').onchange = (e) => { vsort = e.target.value; renderStats(); };
 $('vch').onchange = (e) => { vch = e.target.value; renderStats(); };
 $('statsRefresh').onclick = async () => {
   if (ST?.at) { before = { at: ST.at, ch: Object.fromEntries(Object.entries(ST.channels || {}).map(([id, c]) => [id, [c.subs || 0, c.views || 0, c.videos || 0]])), v: Object.fromEntries(Object.entries(ST.videos || {}).map(([id, v]) => [id, v.views || 0])) }; try { localStorage.setItem('inkStatsBefore', JSON.stringify(before)); } catch {} }
+  if (ytKey) {
+    $('statsMsg').textContent = 'Reading YouTube…'; $('statsMsg').className = 'msg';
+    try { live = await liveRead(); ST = mergeStats(ST, live); renderStats(); $('statsMsg').textContent = 'Live from YouTube ✓'; }
+    catch (e) { $('statsMsg').textContent = 'YouTube: ' + e.message; $('statsMsg').className = 'msg bad'; }
+    return;
+  }
   await command('stats', $('statsMsg'), 'Asked — Ink reads YouTube and shares the numbers within 1–2 minutes.');
   let n = 0; const t = setInterval(async () => { const old = ST?.at; await loadStats(); if (ST?.at !== old || ++n >= 12) { clearInterval(t); if (ST?.at !== old) $('statsMsg').textContent = 'Updated ✓'; } }, 15000);
 };
