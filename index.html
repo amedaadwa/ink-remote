@@ -170,7 +170,7 @@ async function load() {
 let tab = 'control'; try { tab = localStorage.getItem('inkRemoteTab') || 'control'; } catch {}
 const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'];
 function show(on) { $('setup').hidden = on; $('tabs').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
-for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(true); if (tab === 'stats') loadStats(); };
+for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); if (tab === 'stats') loadStats(); };
 function render() {
   const fresh = Date.now() - S.at < 5 * 60000;
   $('seen').textContent = `Ink wrote ${ago(S.at)}`;
