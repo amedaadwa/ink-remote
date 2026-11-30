@@ -50,6 +50,33 @@ textarea { min-height: 110px; resize: vertical; }
 details summary { cursor: pointer; color: var(--fg2); font-size: 13px; }
 .muted { color: var(--fg3); font-size: 13px; }
 @media (prefers-reduced-motion: no-preference) { .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } } }
+.tabs { display: flex; gap: 6px; background: var(--chip); padding: 4px; border-radius: 12px; }
+.tabs button { flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 9px; color: var(--fg2); }
+.tabs button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.seg button { padding: 6px 10px; font-size: 12.5px; border-radius: 99px; }
+.seg button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--bg); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.tile b { display: block; font: 700 22px/1.15 var(--display); font-variant-numeric: tabular-nums; }
+.tile span { color: var(--fg3); font-size: 12px; }
+.up { color: var(--ok); font-weight: 600; font-size: 12.5px; } .down { color: var(--bad); font-weight: 600; font-size: 12.5px; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; }
+.bars div { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+.barlab { display: flex; justify-content: space-between; color: var(--fg3); font-size: 11px; }
+.ch { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: center; }
+.ch:first-child { border-top: 0; }
+.ch .t { font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ch .t i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ch svg { grid-column: 1 / -1; width: 100%; height: 34px; }
+.vid { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: center; text-decoration: none; color: inherit; }
+.vid:first-child { border-top: 0; }
+.vid img { width: 96px; height: 54px; object-fit: cover; border-radius: 8px; background: var(--chip); }
+.vid .vt { font-weight: 600; font-size: 13.5px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+.vid .vm { color: var(--fg3); font-size: 12px; }
+.vid .vn { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+.vid .vn b { display: block; font-size: 15px; }
+select { font: 14px var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
 </style>
 </head>
 <body>
@@ -58,6 +85,19 @@ details summary { cursor: pointer; color: var(--fg2); font-size: 13px; }
     <div><h1>Ink <span>Remote</span></h1><div class="sub" id="seen">Not connected yet</div></div>
     <button id="reload" title="Read the status again">↻</button>
   </header>
+  <nav class="tabs" id="tabs" hidden><button data-tab="control" class="on">Control</button><button data-tab="stats">Stats</button></nav>
+  <section class="card" id="statsCard" hidden>
+    <div class="row between"><h2>Stats</h2><span class="muted" id="statsAt"></span></div>
+    <div class="seg" id="range"><button data-r="last">Since last refresh</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="28d">28 days</button></div>
+    <div class="tiles" id="tiles"></div>
+    <div><div class="muted" style="margin-bottom:6px">Views gained per day (all channels)</div><div class="bars" id="bars"></div><div class="barlab" id="barlab"></div></div>
+    <div class="row"><button class="primary" id="statsRefresh">Refresh</button><span class="msg" id="statsMsg"></span></div>
+  </section>
+  <section class="card" id="statsChans" hidden><h2>Channels</h2><div id="schans"></div></section>
+  <section class="card" id="statsVids" hidden>
+    <div class="row between"><h2>Shorts</h2><div class="row"><select id="vsort"><option value="views">Most views</option><option value="gain">Most new views</option><option value="rising">Rising now</option><option value="newest">Newest</option><option value="likes">Most likes</option></select><select id="vch"><option value="">All channels</option></select></div></div>
+    <div id="svids"></div>
+  </section>
 
   <section class="card" id="setup" hidden>
     <h2>Connect this device</h2>
@@ -110,6 +150,7 @@ async function putFile(path, text, message, sha) { const r = await fetch(API + p
 async function append(path, head, lines, message) { for (let i = 0; i < 3; i++) { try { const f = await getFile(path); const cur = (f?.text || head).replace(/\s*$/, '\n'); await putFile(path, cur + lines.join('\n') + '\n', message, f?.sha); return; } catch (e) { if (i === 2 || !/same moment/.test(e.message)) throw e; } } }
 const TOPICS_HEAD = '# Ink Remote — write one headline per line (optional: | what it is about). Ink adds them to the queue within a minute, then clears this file.\n';
 const CONTROL_HEAD = '# Ink Remote — one command per line: pause · resume · connect · cancel connect · stats. Ink runs them within a minute, then clears this file.\n';
+const TOPIC_COLORS = { celebrity: '#FF2E7E', wrestling: '#E21B24', sports: '#1E90FF', music: '#A855F7', film: '#F5C451', tv: '#22C55E', internet: '#06B6D4', gaming: '#84CC16', politics: '#3B82F6', news: '#F97316', tech: '#8B5CF6' };
 
 const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const STATE = { waiting: ['Waiting', ''], making: ['Making', 'warn'], rendering: ['Rendering', 'warn'], uploading: ['Uploading', 'warn'], published: ['Published', 'ok'], scheduled: ['Scheduled', 'ok'], needs: ['Needs you', 'bad'], failed: ['Failed', 'bad'] };
@@ -125,7 +166,10 @@ async function load() {
     S = JSON.parse(f.text); render();
   } catch (e) { $('seen').textContent = e.message; }
 }
-function show(on) { $('setup').hidden = on; for (const id of ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard', 'forget']) $(id).hidden = !on; }
+let tab = 'control'; try { tab = localStorage.getItem('inkRemoteTab') || 'control'; } catch {}
+const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'];
+function show(on) { $('setup').hidden = on; $('tabs').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
+for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(true); if (tab === 'stats') loadStats(); };
 function render() {
   const fresh = Date.now() - S.at < 5 * 60000;
   $('seen').textContent = `Ink wrote ${ago(S.at)}`;
@@ -150,7 +194,7 @@ function watch() { clearInterval(pollTimer); let n = 0; pollTimer = setInterval(
 
 $('saveToken').onclick = async () => { token = $('token').value.trim(); $('setupMsg').textContent = 'Checking…'; try { await getFile('README.md'); try { localStorage.setItem('inkRemoteToken', token); } catch {} $('setupMsg').textContent = ''; load(); } catch (e) { $('setupMsg').textContent = e.message; $('setupMsg').className = 'msg bad'; } };
 $('forgetBtn').onclick = () => { try { localStorage.removeItem('inkRemoteToken'); } catch {} token = ''; S = null; $('seen').textContent = 'Not connected yet'; show(false); };
-$('reload').onclick = load;
+$('reload').onclick = () => { load(); if (tab === 'stats') loadStats(); };
 async function command(c, msgEl, done) { msgEl.textContent = 'Sending…'; msgEl.className = 'msg'; try { await append('inbox/control.txt', CONTROL_HEAD, [c], `Ink Remote: ${c}`); msgEl.textContent = done; watch(); } catch (e) { msgEl.textContent = e.message; msgEl.className = 'msg bad'; } }
 $('pause').onclick = () => command('pause', $('ctlMsg'), 'Sent — Ink pauses within a minute.');
 $('resume').onclick = () => command('resume', $('ctlMsg'), 'Sent — Ink resumes within a minute.');
@@ -164,8 +208,66 @@ $('send').onclick = async () => {
   catch (e) { $('sendMsg').textContent = e.message; $('sendMsg').className = 'msg bad'; }
   $('send').disabled = false;
 };
-load();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+// ------------------------------------------------------------------ Stats (the same numbers as Ink's Stats view)
+// Ink shares them in stats/latest.json every hour (and when Refresh is pressed): per channel and per Short,
+// with an hourly history. "Since last refresh" compares with the numbers this device saw when Refresh was last pressed.
+const HOUR = 3600e3, DAY = 24 * HOUR, RANGES = { last: DAY, '24h': DAY, '7d': 7 * DAY, '28d': 28 * DAY };
+let ST = null, range = '7d', vsort = 'views', vch = '', before = null;
+try { range = localStorage.getItem('inkStatsRange') || range; before = JSON.parse(localStorage.getItem('inkStatsBefore') || 'null'); } catch {}
+const at = (h, t, k) => { let v = h[0][k]; for (const r of h) { if (r[0] <= t) v = r[k]; else break; } return v; };
+const change = (h, k, span) => { if (!h?.length) return null; const now = h[h.length - 1]; if (now[0] - h[0][0] < Math.min(span, HOUR)) return null; return now[k] - at(h, now[0] - span, k); };
+const delta = (n) => n == null ? '' : `<span class="${n > 0 ? 'up' : n < 0 ? 'down' : 'muted'}">${n > 0 ? '+' : n < 0 ? '−' : '±'}${num(Math.abs(n))}</span>`;
+const rising = (v) => { const h = v.hist || []; if (h.length < 2) return null; const end = h[h.length - 1], from = Math.max(end[0] - DAY, h[0][0]), span = (end[0] - from) / HOUR; return span < 0.5 ? null : (end[1] - at(h, from, 1)) / span; };
+const vAge = (t) => { const h = (Date.now() - t) / HOUR; return h < 1 ? 'just now' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+async function loadStats() {
+  if (!token) return;
+  try { const f = await getFile('stats/latest.json'); if (!f) { $('statsAt').textContent = 'Ink has not shared its stats yet'; return; } ST = JSON.parse(f.text); renderStats(); }
+  catch (e) { $('statsAt').textContent = e.message; }
+}
+function spark(h, color) {
+  if (!h || h.length < 2) return '<svg viewBox="0 0 300 34" preserveAspectRatio="none"></svg>';
+  const xs = h.map((r) => r[0]), ys = h.map((r) => r[2]), x0 = xs[0], x1 = xs[xs.length - 1] || x0 + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) || 1;
+  const pt = h.map((r) => `${((r[0] - x0) / Math.max(1, x1 - x0) * 300).toFixed(1)},${(32 - (r[2] - y0) / Math.max(1, y1 - y0) * 30).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 300 34" preserveAspectRatio="none"><polyline points="${pt}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function renderStats() {
+  const S = ST; if (!S) return;
+  const span = RANGES[range] || RANGES['7d'], last = range === 'last';
+  for (const b of document.querySelectorAll('#range button')) b.classList.toggle('on', b.dataset.r === range);
+  $('statsAt').textContent = `updated ${ago(S.at)}${last && before?.at ? ` · vs the numbers of ${ago(before.at)}` : ''}`;
+  const chans = Object.entries(S.channels || {}).map(([id, c]) => ({ id, ...c }));
+  const cd = (c, k) => last ? (before?.ch?.[c.id] ? [c.subs, c.views, c.videos][k - 1] - before.ch[c.id][k - 1] : null) : change(c.hist, k, span);
+  const sum = (f) => chans.reduce((a, c) => a + (f(c) || 0), 0), any = (k) => chans.some((c) => cd(c, k) != null);
+  const tiles = [['Subscribers', sum((c) => c.subs), any(1) ? sum((c) => cd(c, 1)) : null], ['Views', sum((c) => c.views), any(2) ? sum((c) => cd(c, 2)) : null], ['Shorts', sum((c) => c.videos), any(3) ? sum((c) => cd(c, 3)) : null], ['Channels', chans.length, null]];
+  $('tiles').innerHTML = tiles.map(([l, v, d]) => `<div class="tile"><span>${l}</span><b>${num(v)}</b>${delta(d)}</div>`).join('');
+  // views gained per day, from the hourly history of every channel (last 7 days)
+  const days = new Map(); const end = new Date(); end.setHours(0, 0, 0, 0);
+  for (let i = 6; i >= 0; i--) days.set(new Date(end - i * DAY).toDateString(), 0);
+  for (const c of chans) { const h = c.hist || []; for (let i = 1; i < h.length; i++) { const k = new Date(h[i][0]).toDateString(); if (days.has(k)) days.set(k, days.get(k) + Math.max(0, h[i][2] - h[i - 1][2])); } }
+  const dv = [...days.entries()], mx = Math.max(1, ...dv.map((d) => d[1]));
+  $('bars').innerHTML = dv.map(([d, v]) => `<div style="height:${Math.max(2, v / mx * 100)}%" title="${esc(d)}: ${v} views"></div>`).join('');
+  $('barlab').innerHTML = `<span>${esc(dv[0][0].slice(4, 10))}</span><span>today</span>`;
+  $('schans').innerHTML = chans.sort((a, b) => b.views - a.views).map((c) => { const col = TOPIC_COLORS[c.topic] || '#888'; return `<div class="ch"><div class="t"><i style="background:${col}"></i>${esc(c.title)}</div><div class="nums">${num(c.subs)} subs ${delta(cd(c, 1))} · ${num(c.views)} views ${delta(cd(c, 2))}</div>${spark(c.hist, col)}</div>`; }).join('') || '<div class="muted">No channels yet.</div>';
+  const sel = $('vch'); const cur = sel.value; sel.innerHTML = '<option value="">All channels</option>' + chans.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join(''); sel.value = cur;
+  let vids = Object.entries(S.videos || {}).map(([id, v]) => ({ id, ...v, rise: rising(v), gain: last ? (before?.v ? v.views - (before.v[id] ?? 0) : null) : change(v.hist, 1, span) }));
+  if (vch) vids = vids.filter((v) => v.ch === vch);
+  const key = { views: (v) => v.views, gain: (v) => v.gain ?? -1, rising: (v) => v.rise ?? -1, newest: (v) => v.pub, likes: (v) => v.likes }[vsort] || ((v) => v.views);
+  vids.sort((a, b) => key(b) - key(a));
+  const ct = Object.fromEntries(chans.map((c) => [c.id, c]));
+  $('svids').innerHTML = vids.slice(0, 60).map((v) => `<a class="vid" href="https://www.youtube.com/shorts/${encodeURIComponent(v.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><div><div class="vt">${esc(v.title)}</div><div class="vm">${esc(ct[v.ch]?.title || '')} · ${vAge(v.pub)}${v.rise != null && v.rise >= 0.5 ? ` · ↑${num(Math.round(v.rise))}/h` : ''}</div></div><div class="vn"><b>${num(v.views)}</b>${delta(v.gain)}<div class="vm">${num(v.likes)} ♥ · ${num(v.comments)} 💬</div></div></a>`).join('') || '<div class="muted">No Shorts yet.</div>';
+}
+for (const b of document.querySelectorAll('#range button')) b.onclick = () => { range = b.dataset.r; try { localStorage.setItem('inkStatsRange', range); } catch {} renderStats(); };
+$('vsort').onchange = (e) => { vsort = e.target.value; renderStats(); };
+$('vch').onchange = (e) => { vch = e.target.value; renderStats(); };
+$('statsRefresh').onclick = async () => {
+  if (ST?.at) { before = { at: ST.at, ch: Object.fromEntries(Object.entries(ST.channels || {}).map(([id, c]) => [id, [c.subs || 0, c.views || 0, c.videos || 0]])), v: Object.fromEntries(Object.entries(ST.videos || {}).map(([id, v]) => [id, v.views || 0])) }; try { localStorage.setItem('inkStatsBefore', JSON.stringify(before)); } catch {} }
+  await command('stats', $('statsMsg'), 'Asked — Ink reads YouTube and shares the numbers within 1–2 minutes.');
+  let n = 0; const t = setInterval(async () => { const old = ST?.at; await loadStats(); if (ST?.at !== old || ++n >= 12) { clearInterval(t); if (ST?.at !== old) $('statsMsg').textContent = 'Updated ✓'; } }, 15000);
+};
+
+load(); if (tab === 'stats') loadStats();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); if (tab === 'stats') loadStats(); } });
 </script>
 </body>
 </html>
