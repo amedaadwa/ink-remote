@@ -220,7 +220,13 @@ try { const c = JSON.parse(localStorage.getItem('inkStatsCache') || 'null'); if 
 let ST = (typeof ST_CACHE !== 'undefined' && ST_CACHE) || null, range = '7d', vsort = 'views', vch = '', before = null;
 try { range = localStorage.getItem('inkStatsRange') || range; before = JSON.parse(localStorage.getItem('inkStatsBefore') || 'null'); } catch {}
 const at = (h, t, k) => { let v = h[0][k]; for (const r of h) { if (r[0] <= t) v = r[k]; else break; } return v; };
-const change = (h, k, span) => { if (!h?.length) return null; const now = h[h.length - 1]; if (now[0] - h[0][0] < Math.min(span, HOUR)) return null; return now[k] - at(h, now[0] - span, k); };
+// 3 Dec (owner: "the views calculation seems wrong"): a video's history gets a point only when its numbers change, so
+// a growth window must end at the latest READING (not at the video's last change), and a long gap between two points
+// means "unchanged until the reading before" (readings are 30 min apart) — same math as the extension (1.14.81)
+const RAMP = 30 * 60e3;
+const valAt = (h, t, k) => { if (!h?.length || t < h[0][0]) return null; for (let i = h.length - 1; i >= 0; i--) { if (h[i][0] > t) continue; const a = h[i], b = h[i + 1]; if (!b || b[0] === a[0]) return a[k]; const s0 = Math.max(a[0], b[0] - RAMP); return t <= s0 ? a[k] : a[k] + (b[k] - a[k]) * (t - s0) / (b[0] - s0); } return null; };
+let NOW_READ = 0; // the time of the latest reading (ST.at)
+const change = (h, k, span, pub = 0) => { if (!h?.length) return null; const end = NOW_READ || h[h.length - 1][0], from = end - span; let v0 = valAt(h, from, k); if (v0 == null && pub && pub >= from) v0 = 0; if (v0 == null) return h[h.length - 1][k] - h[0][k]; return Math.round(h[h.length - 1][k] - v0); };
 const delta = (n) => n == null ? '' : `<span class="${n > 0 ? 'up' : n < 0 ? 'down' : 'muted'}">${n > 0 ? '+' : n < 0 ? '−' : '±'}${num(Math.abs(n))}</span>`;
 const rising = (v) => { const h = v.hist || []; if (h.length < 2) return null; const end = h[h.length - 1], from = Math.max(end[0] - DAY, h[0][0]), span = (end[0] - from) / HOUR; return span < 0.5 ? null : (end[1] - at(h, from, 1)) / span; };
 const vAge = (t) => { const h = (Date.now() - t) / HOUR; return h < 1 ? 'just now' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
@@ -274,23 +280,25 @@ function spark(h, color) {
   return `<svg viewBox="0 0 300 34" preserveAspectRatio="none"><polyline points="${pt}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 function renderStats() {
-  const S = ST; if (!S) return;
+  const S = ST; if (!S) return; NOW_READ = S.at || 0;
   const span = RANGES[range] || RANGES['7d'], last = range === 'last';
   for (const b of document.querySelectorAll('#range button')) b.classList.toggle('on', b.dataset.r === range);
   const now = Date.now(), dur = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${Math.round(m / 1440)} days`; };
-  const period = last ? (before?.at ? `last ${dur(now - before.at)}` : 'since refresh') : RANGE_NAME[range];
+  const between = last && before?.at && S.at > before.at ? S.at - before.at : 0; // 'Since refresh': between the reading before the refresh and the latest one
+  const tm = (t) => new Date(t).toTimeString().slice(0, 5);
+  const period = last ? (between ? `${tm(before.at)}–${tm(S.at)} (${dur(between)})` : 'no new reading yet') : RANGE_NAME[range];
   $('statsAt').textContent = `updated ${ago(S.at)}`;
   const chans = Object.entries(S.channels || {}).map(([id, c]) => ({ id, ...c }));
   const cd = (c, k) => last ? (before?.ch?.[c.id] ? [c.subs, c.views, c.videos][k - 1] - before.ch[c.id][k - 1] : null) : change(c.hist, k, span);
   const sum = (f) => chans.reduce((a, c) => a + (f(c) || 0), 0), any = (k) => chans.some((c) => cd(c, k) != null);
   // 3 Dec (same as the extension): YouTube moves a channel's total views only every few hours, so short periods add
   // up the videos' own counts
-  const vgain = (v) => last ? (before?.v ? (before.v[v.id] != null ? v.views - before.v[v.id] : (v.pub && before.at && v.pub >= before.at ? v.views : null)) : null) : change(v.hist, 1, span);
+  const vgain = (v) => last ? (before?.v ? (before.v[v.id] != null ? v.views - before.v[v.id] : (v.pub && before.at && v.pub >= before.at ? v.views : null)) : null) : change(v.hist, 1, span, v.pub);
   const allVids = Object.entries(S.videos || {}).map(([id, v]) => ({ id, ...v }));
   const shortPeriod = last || ['1h', '6h', '24h'].includes(range);
   const vg = allVids.map(vgain).filter((x) => x != null);
   const periodViews = shortPeriod ? (vg.length ? vg.reduce((a, x) => a + Math.max(0, x), 0) : null) : (any(2) ? sum((c) => cd(c, 2)) : null);
-  const subsD = any(1) ? sum((c) => cd(c, 1)) : null, hrs = (last && before?.at ? now - before.at : span) / HOUR;
+  const subsD = any(1) ? sum((c) => cd(c, 1)) : null, hrs = (between || span) / HOUR;
   const tile = (l, v, d) => `<div class="tile"><span>${l}</span><b>${v}</b>${d || ''}</div>`;
   $('tiles').innerHTML = [
     tile(`Views · ${esc(period)}`, periodViews == null ? '—' : num(periodViews)),
@@ -301,7 +309,7 @@ function renderStats() {
     tile('Videos', num(allVids.length), `<span class="muted">${num(sum((c) => c.videos))} public</span>`),
   ].join('');
   // bars: hourly (10-min for 1 h) from the videos' own histories for short periods; per day for 7 / 28 days
-  const valueAt = (h, t) => { if (!h?.length || t < h[0][0]) return null; return at(h, t, 1); };
+  const valueAt = (h, t) => valAt(h, Math.min(t, NOW_READ || t), 1);
   let bins = [], label = '';
   if (shortPeriod) {
     const sp = last && before?.at ? Math.max(HOUR, now - before.at) : span, n = range === '1h' ? 6 : Math.min(24, Math.max(4, Math.round(sp / HOUR))), w = sp / n;
