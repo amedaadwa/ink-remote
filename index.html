@@ -88,9 +88,9 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
   <nav class="tabs" id="tabs" hidden><button data-tab="control" class="on">Control</button><button data-tab="stats">Stats</button></nav>
   <section class="card" id="statsCard" hidden>
     <div class="row between"><h2>Stats</h2><span class="muted" id="statsAt"></span></div>
-    <div class="seg" id="range"><button data-r="last">Since last refresh</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="28d">28 days</button></div>
+    <div class="seg" id="range"><button data-r="last">Since refresh</button><button data-r="1h">1 h</button><button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="28d">28 days</button></div>
     <div class="tiles" id="tiles"></div>
-    <div><div class="muted" style="margin-bottom:6px">Views gained per day (all channels)</div><div class="bars" id="bars"></div><div class="barlab" id="barlab"></div></div>
+    <div><div class="muted" style="margin-bottom:6px" id="barsTitle">Views gained per day (all channels)</div><div class="bars" id="bars"></div><div class="barlab" id="barlab"></div></div>
     <div class="row"><button class="primary" id="statsRefresh">Refresh</button><span class="msg" id="statsMsg"></span></div>
     <details id="keyBox"><summary>YouTube API key (live numbers without the Mac)</summary><p class="muted">With a YouTube Data API key, Refresh reads YouTube directly from this device — the Mac can be off. The key stays in this browser only.</p><div class="row"><input id="ytKey" type="password" placeholder="AIza…" autocomplete="off" style="flex:1;min-width:0"><button id="saveKey">Save</button></div><div class="msg" id="keyMsg"></div></details>
   </section>
@@ -195,7 +195,7 @@ function watch() { clearInterval(pollTimer); let n = 0; pollTimer = setInterval(
 
 $('saveToken').onclick = async () => { token = $('token').value.trim(); $('setupMsg').textContent = 'Checking…'; try { await getFile('README.md'); try { localStorage.setItem('inkRemoteToken', token); } catch {} $('setupMsg').textContent = ''; load(); } catch (e) { $('setupMsg').textContent = e.message; $('setupMsg').className = 'msg bad'; } };
 $('forgetBtn').onclick = () => { try { localStorage.removeItem('inkRemoteToken'); } catch {} token = ''; S = null; $('seen').textContent = 'Not connected yet'; show(false); };
-$('reload').onclick = () => { load(); if (tab === 'stats') loadStats(); };
+$('reload').onclick = () => { load(); loadStats(); };
 async function command(c, msgEl, done) { msgEl.textContent = 'Sending…'; msgEl.className = 'msg'; try { await append('inbox/control.txt', CONTROL_HEAD, [c], `Ink Remote: ${c}`); msgEl.textContent = done; watch(); } catch (e) { msgEl.textContent = e.message; msgEl.className = 'msg bad'; } }
 $('pause').onclick = () => command('pause', $('ctlMsg'), 'Sent — Ink pauses within a minute.');
 $('resume').onclick = () => command('resume', $('ctlMsg'), 'Sent — Ink resumes within a minute.');
@@ -213,8 +213,11 @@ $('send').onclick = async () => {
 // ------------------------------------------------------------------ Stats (the same numbers as Ink's Stats view)
 // Ink shares them in stats/latest.json every hour (and when Refresh is pressed): per channel and per Short,
 // with an hourly history. "Since last refresh" compares with the numbers this device saw when Refresh was last pressed.
-const HOUR = 3600e3, DAY = 24 * HOUR, RANGES = { last: DAY, '24h': DAY, '7d': 7 * DAY, '28d': 28 * DAY };
-let ST = null, range = '7d', vsort = 'views', vch = '', before = null;
+const HOUR = 3600e3, DAY = 24 * HOUR, RANGES = { last: DAY, '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY, '28d': 28 * DAY };
+const RANGE_NAME = { '1h': 'last hour', '6h': 'last 6 hours', '24h': 'last 24 h', '7d': 'last 7 days', '28d': 'last 28 days' };
+// 3 Dec: the last numbers are kept on this device and shown at once when the page opens
+try { const c = JSON.parse(localStorage.getItem('inkStatsCache') || 'null'); if (c?.at) var ST_CACHE = c; } catch {}
+let ST = (typeof ST_CACHE !== 'undefined' && ST_CACHE) || null, range = '7d', vsort = 'views', vch = '', before = null;
 try { range = localStorage.getItem('inkStatsRange') || range; before = JSON.parse(localStorage.getItem('inkStatsBefore') || 'null'); } catch {}
 const at = (h, t, k) => { let v = h[0][k]; for (const r of h) { if (r[0] <= t) v = r[k]; else break; } return v; };
 const change = (h, k, span) => { if (!h?.length) return null; const now = h[h.length - 1]; if (now[0] - h[0][0] < Math.min(span, HOUR)) return null; return now[k] - at(h, now[0] - span, k); };
@@ -241,6 +244,7 @@ let ytKey = ''; try { ytKey = localStorage.getItem('inkYtKey') || ''; } catch {}
 let live = null;
 async function ytGet(path, q) { const u = new URL(`https://www.googleapis.com/youtube/v3/${path}`); for (const [k, v] of Object.entries({ ...q, key: ytKey })) u.searchParams.set(k, v); const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error?.message || `YouTube answered ${r.status}`); return j; }
 async function liveRead() {
+  if (!ST) await loadStats(); // 3 Dec: Refresh before the shared numbers were loaded said 'no channels known yet'
   const ids = Object.keys(ST?.channels || {}); if (!ids.length) throw new Error('no channels known yet');
   const now = Date.now(), L = { at: now, channels: {}, videos: {} };
   const c = await ytGet('channels', { part: 'snippet,statistics', id: ids.slice(0, 50).join(','), maxResults: 50 });
@@ -260,7 +264,7 @@ async function loadStats() {
     const [f, g] = await Promise.all([getFile('stats/latest.json'), getFile('stats/cloud.json').catch(() => null)]);
     const mac = f ? JSON.parse(f.text) : null, cloud = g ? JSON.parse(g.text) : null;
     if (!mac && !cloud) { $('statsAt').textContent = 'No stats shared yet'; return; }
-    ST = mergeStats(mac, cloud); if (live) ST = mergeStats(ST, live); renderStats();
+    ST = mergeStats(mac, cloud); if (live) ST = mergeStats(ST, live); try { localStorage.setItem('inkStatsCache', JSON.stringify(ST)); } catch {} renderStats();
   } catch (e) { $('statsAt').textContent = e.message; }
 }
 function spark(h, color) {
@@ -273,22 +277,49 @@ function renderStats() {
   const S = ST; if (!S) return;
   const span = RANGES[range] || RANGES['7d'], last = range === 'last';
   for (const b of document.querySelectorAll('#range button')) b.classList.toggle('on', b.dataset.r === range);
-  $('statsAt').textContent = `updated ${ago(S.at)}${last && before?.at ? ` · vs the numbers of ${ago(before.at)}` : ''}`;
+  const now = Date.now(), dur = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${Math.round(m / 1440)} days`; };
+  const period = last ? (before?.at ? `last ${dur(now - before.at)}` : 'since refresh') : RANGE_NAME[range];
+  $('statsAt').textContent = `updated ${ago(S.at)}`;
   const chans = Object.entries(S.channels || {}).map(([id, c]) => ({ id, ...c }));
   const cd = (c, k) => last ? (before?.ch?.[c.id] ? [c.subs, c.views, c.videos][k - 1] - before.ch[c.id][k - 1] : null) : change(c.hist, k, span);
   const sum = (f) => chans.reduce((a, c) => a + (f(c) || 0), 0), any = (k) => chans.some((c) => cd(c, k) != null);
-  const tiles = [['Subscribers', sum((c) => c.subs), any(1) ? sum((c) => cd(c, 1)) : null], ['Views', sum((c) => c.views), any(2) ? sum((c) => cd(c, 2)) : null], ['Shorts', sum((c) => c.videos), any(3) ? sum((c) => cd(c, 3)) : null], ['Channels', chans.length, null]];
-  $('tiles').innerHTML = tiles.map(([l, v, d]) => `<div class="tile"><span>${l}</span><b>${num(v)}</b>${delta(d)}</div>`).join('');
-  // views gained per day, from the hourly history of every channel (last 7 days)
-  const days = new Map(); const end = new Date(); end.setHours(0, 0, 0, 0);
-  for (let i = 6; i >= 0; i--) days.set(new Date(end - i * DAY).toDateString(), 0);
-  for (const c of chans) { const h = c.hist || []; for (let i = 1; i < h.length; i++) { const k = new Date(h[i][0]).toDateString(); if (days.has(k)) days.set(k, days.get(k) + Math.max(0, h[i][2] - h[i - 1][2])); } }
-  const dv = [...days.entries()], mx = Math.max(1, ...dv.map((d) => d[1]));
-  $('bars').innerHTML = dv.map(([d, v]) => `<div style="height:${Math.max(2, v / mx * 100)}%" title="${esc(d)}: ${v} views"></div>`).join('');
-  $('barlab').innerHTML = `<span>${esc(dv[0][0].slice(4, 10))}</span><span>today</span>`;
+  // 3 Dec (same as the extension): YouTube moves a channel's total views only every few hours, so short periods add
+  // up the videos' own counts
+  const vgain = (v) => last ? (before?.v ? (before.v[v.id] != null ? v.views - before.v[v.id] : (v.pub && before.at && v.pub >= before.at ? v.views : null)) : null) : change(v.hist, 1, span);
+  const allVids = Object.entries(S.videos || {}).map(([id, v]) => ({ id, ...v }));
+  const shortPeriod = last || ['1h', '6h', '24h'].includes(range);
+  const vg = allVids.map(vgain).filter((x) => x != null);
+  const periodViews = shortPeriod ? (vg.length ? vg.reduce((a, x) => a + Math.max(0, x), 0) : null) : (any(2) ? sum((c) => cd(c, 2)) : null);
+  const subsD = any(1) ? sum((c) => cd(c, 1)) : null, hrs = (last && before?.at ? now - before.at : span) / HOUR;
+  const tile = (l, v, d) => `<div class="tile"><span>${l}</span><b>${v}</b>${d || ''}</div>`;
+  $('tiles').innerHTML = [
+    tile(`Views · ${esc(period)}`, periodViews == null ? '—' : num(periodViews)),
+    tile('Pace', periodViews == null ? '—' : `${num(Math.round(periodViews / Math.max(hrs, 1 / 6)))}<small class="muted"> /h</small>`),
+    tile('Total views', num(sum((c) => c.views))),
+    tile('Subscribers', num(sum((c) => c.subs)), delta(subsD)),
+    tile('Subs per 1K views', subsD != null && periodViews > 0 ? (subsD * 1000 / periodViews).toFixed(1) : '—'),
+    tile('Videos', num(allVids.length), `<span class="muted">${num(sum((c) => c.videos))} public</span>`),
+  ].join('');
+  // bars: hourly (10-min for 1 h) from the videos' own histories for short periods; per day for 7 / 28 days
+  const valueAt = (h, t) => { if (!h?.length || t < h[0][0]) return null; return at(h, t, 1); };
+  let bins = [], label = '';
+  if (shortPeriod) {
+    const sp = last && before?.at ? Math.max(HOUR, now - before.at) : span, n = range === '1h' ? 6 : Math.min(24, Math.max(4, Math.round(sp / HOUR))), w = sp / n;
+    for (let i = 0; i < n; i++) { const t0 = now - sp + i * w, t1 = t0 + w; let g = 0, seen = false; for (const v of allVids) { const a0 = v.pub > t0 ? (v.pub <= t1 ? 0 : null) : valueAt(v.hist, t0), a1 = valueAt(v.hist, t1); if (a0 != null && a1 != null) { g += Math.max(0, a1 - a0); seen = true; } } bins.push([`${new Date(t0).toTimeString().slice(0, 5)}–${new Date(t1).toTimeString().slice(0, 5)}`, seen ? g : null]); }
+    const wm = Math.round(w / 60000); label = `Views per ${wm >= 60 ? 'hour' : wm + ' min'} · ${last && now - (before?.at || 0) < HOUR ? 'last hour' : period} (all channels)`;
+  } else {
+    const nd = range === '28d' ? 28 : 7, days = new Map(); const end = new Date(); end.setHours(0, 0, 0, 0);
+    for (let i = nd - 1; i >= 0; i--) days.set(new Date(end - i * DAY).toDateString(), 0);
+    for (const c of chans) { const h = c.hist || []; for (let i = 1; i < h.length; i++) { const k = new Date(h[i][0]).toDateString(); if (days.has(k)) days.set(k, days.get(k) + Math.max(0, h[i][2] - h[i - 1][2])); } }
+    bins = [...days.entries()]; label = 'Views gained per day (all channels)';
+  }
+  const mx = Math.max(1, ...bins.map((d) => d[1] || 0));
+  $('barsTitle').textContent = label;
+  $('bars').innerHTML = bins.map(([d, v]) => `<div style="height:${v == null ? 2 : Math.max(2, v / mx * 100)}%;${v == null ? 'opacity:.25' : ''}" title="${esc(d)}: ${v == null ? 'no readings' : num(v) + ' views'}"></div>`).join('');
+  $('barlab').innerHTML = `<span>${esc(shortPeriod ? bins[0][0].slice(0, 5) : bins[0][0].slice(4, 10))}</span><span>max ${num(mx)} · now</span>`;
   $('schans').innerHTML = chans.sort((a, b) => b.views - a.views).map((c) => { const col = TOPIC_COLORS[c.topic] || '#888'; return `<div class="ch"><div class="t"><i style="background:${col}"></i>${esc(c.title)}</div><div class="nums">${num(c.subs)} subs ${delta(cd(c, 1))} · ${num(c.views)} views ${delta(cd(c, 2))}</div>${spark(c.hist, col)}</div>`; }).join('') || '<div class="muted">No channels yet.</div>';
   const sel = $('vch'); const cur = sel.value; sel.innerHTML = '<option value="">All channels</option>' + chans.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join(''); sel.value = cur;
-  let vids = Object.entries(S.videos || {}).map(([id, v]) => ({ id, ...v, rise: rising(v), gain: last ? (before?.v ? v.views - (before.v[id] ?? 0) : null) : change(v.hist, 1, span) }));
+  let vids = allVids.map((v) => ({ ...v, rise: rising(v), gain: vgain(v) }));
   if (vch) vids = vids.filter((v) => v.ch === vch);
   const key = { views: (v) => v.views, gain: (v) => v.gain ?? -1, rising: (v) => v.rise ?? -1, newest: (v) => v.pub, likes: (v) => v.likes }[vsort] || ((v) => v.views);
   vids.sort((a, b) => key(b) - key(a));
@@ -312,8 +343,8 @@ $('statsRefresh').onclick = async () => {
   let n = 0; const t = setInterval(async () => { const old = ST?.at; await loadStats(); if (ST?.at !== old || ++n >= 12) { clearInterval(t); if (ST?.at !== old) $('statsMsg').textContent = 'Updated ✓'; } }, 15000);
 };
 
-load(); if (tab === 'stats') loadStats();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); if (tab === 'stats') loadStats(); } });
+load(); if (ST) renderStats(); loadStats(); // 3 Dec: the cached numbers at once, then the shared ones
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadStats(); } });
 </script>
 </body>
 </html>
