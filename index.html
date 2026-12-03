@@ -293,7 +293,9 @@ function renderStats() {
   const sum = (f) => chans.reduce((a, c) => a + (f(c) || 0), 0), any = (k) => chans.some((c) => cd(c, k) != null);
   // 3 Dec (same as the extension): YouTube moves a channel's total views only every few hours, so short periods add
   // up the videos' own counts
-  const vgain = (v) => last ? (before?.v ? (before.v[v.id] != null ? v.views - before.v[v.id] : (v.pub && before.at && v.pub >= before.at ? v.views : null)) : null) : change(v.hist, 1, span, v.pub);
+  // 3 Dec: YouTube's count can go back a little between two reads (spam removed, servers out of step): never below 0
+  const vgain = (v) => { const g = vgain0(v); return g == null ? null : Math.max(0, g); };
+  const vgain0 = (v) => last ? (before?.v ? (before.v[v.id] != null ? v.views - before.v[v.id] : (v.pub && before.at && v.pub >= before.at ? v.views : null)) : null) : change(v.hist, 1, span, v.pub);
   const allVids = Object.entries(S.videos || {}).map(([id, v]) => ({ id, ...v }));
   const shortPeriod = last || ['1h', '6h', '24h'].includes(range);
   const vg = allVids.map(vgain).filter((x) => x != null);
