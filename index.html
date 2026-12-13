@@ -180,7 +180,7 @@ async function load() {
 }
 let tab = 'control'; try { tab = localStorage.getItem('inkRemoteTab') || 'control'; } catch {}
 const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'];
-function show(on) { $('setup').hidden = on; $('tabs').hidden = !on; $('dlCard').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
+function show(on) { if (on) setTimeout(dlFromClaude, 0); $('setup').hidden = on; $('tabs').hidden = !on; $('dlCard').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
 for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); if (tab === 'stats') loadStats(); };
 function render() {
   const fresh = Date.now() - S.at < 5 * 60000;
@@ -274,6 +274,21 @@ $('dlBtn').onclick = async () => {
   finally { $('dlBtn').disabled = false; }
 };
 dlRender();
+// 13 Dec: files Claude made for the owner (result "by":"claude") show up on every device, newest first
+async function dlFromClaude() {
+  try {
+    const r = await fetch(API + 'downloads/results?t=' + Date.now(), { headers: hdr(), cache: 'no-store' }); if (!r.ok) return;
+    const names = (await r.json()).map((x) => x.name).filter((n) => /-edit\w*\.json$/.test(n) || /claude/.test(n));
+    let added = 0;
+    for (const n of names) {
+      const id = n.replace(/\.json$/, ''); if (dlRecent.some((d) => d.id === id)) continue;
+      const f = await getFile('downloads/results/' + n); if (!f) continue; let res; try { res = JSON.parse(f.text); } catch { continue; }
+      if (res.by !== 'claude' || res.state !== 'done') continue;
+      dlRecent.unshift({ id, url: res.url || '', res }); added++;
+    }
+    if (added) { dlStore(); dlRender(); }
+  } catch {}
+}
 for (const d of dlRecent) if (!d.res || (d.res.state !== 'done' && d.res.state !== 'error')) if (Date.now() - d.at < 30 * 60000) dlWatch(d);
 
 $('send').onclick = async () => {
