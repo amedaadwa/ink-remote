@@ -47,6 +47,9 @@ textarea { min-height: 110px; resize: vertical; }
 .nums { font-variant-numeric: tabular-nums; color: var(--fg2); font-size: 13px; text-align: right; }
 .msg { font-size: 13px; color: var(--fg2); min-height: 1em; }
 .msg.bad { color: var(--bad); }
+.dl-item { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13.5px; }
+.dl-item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.msg.ok { color: var(--ok); }
 details summary { cursor: pointer; color: var(--fg2); font-size: 13px; }
 .muted { color: var(--fg3); font-size: 13px; }
 @media (prefers-reduced-motion: no-preference) { .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } } }
@@ -120,6 +123,14 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
     <div class="row"><button class="primary" id="send">Send to the queue</button><span class="msg" id="sendMsg"></span></div>
   </section>
 
+  <section class="card" id="dlCard" hidden>
+    <h2>Download a video</h2>
+    <input id="dlUrl" type="url" inputmode="url" placeholder="https://youtube.com/shorts/…" autocomplete="off">
+    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac downloads it, then it saves here.</div>
+    <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><span class="msg" id="dlMsg"></span></div>
+    <div id="dlList"></div>
+  </section>
+
   <section class="card" id="connectCard" hidden>
     <h2>Connect a channel</h2>
     <div id="connectBody" class="muted">Ink asks Google for a short code. Then you open google.com/device on this phone, type the code and pick the channel.</div>
@@ -168,7 +179,7 @@ async function load() {
   } catch (e) { $('seen').textContent = e.message; }
 }
 let tab = 'control'; try { tab = localStorage.getItem('inkRemoteTab') || 'control'; } catch {}
-const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'];
+const CONTROL = ['statusCard', 'addCard', 'dlCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'];
 function show(on) { $('setup').hidden = on; $('tabs').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
 for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); if (tab === 'stats') loadStats(); };
 function render() {
@@ -201,6 +212,63 @@ $('pause').onclick = () => command('pause', $('ctlMsg'), 'Sent — Ink pauses wi
 $('resume').onclick = () => command('resume', $('ctlMsg'), 'Sent — Ink resumes within a minute.');
 $('connect').onclick = () => command('connect', $('connMsg'), 'Asked — the code appears here within a minute.');
 $('cancel').onclick = () => command('cancel connect', $('connMsg'), 'Cancelled.');
+// ---- Download a video (13 Dec): the link goes to downloads/requests/, the Mac (lab/dl-loop.mjs) downloads it with the engine's
+// yt-dlp and puts the file on the branch "dl"; this page waits for downloads/results/<id>.json, then saves the file here.
+const DL_KEY = 'inkDlRecent';
+let dlRecent = []; try { dlRecent = JSON.parse(localStorage.getItem(DL_KEY) || '[]'); } catch {}
+const dlStore = () => { dlRecent = dlRecent.slice(0, 8); try { localStorage.setItem(DL_KEY, JSON.stringify(dlRecent)); } catch {} };
+const dlSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+function dlRender() {
+  $('dlList').innerHTML = dlRecent.map((d, i) => {
+    const r = d.res || {};
+    const state = r.state === 'done' ? `<button data-dl="${i}">Save</button>` : r.state === 'error' ? `<span class="msg bad">${esc(r.reason || 'failed')}</span>` : `<span class="muted">${r.state === 'working' ? 'downloading on the Mac…' : 'waiting for the Mac…'}</span>`;
+    return `<div class="dl-item"><span class="t" title="${esc(d.url)}">${esc(r.title || d.url)}${r.bytes ? ` <span class="muted">· ${dlSize(r.bytes)}${r.height ? ' · ' + r.height + 'p' : ''}</span>` : ''}</span>${state}</div>`;
+  }).join('');
+  for (const b of document.querySelectorAll('[data-dl]')) b.onclick = () => dlSave(dlRecent[+b.dataset.dl].res, b);
+}
+async function dlSave(r, btn) {
+  const was = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    const f = await fetch(`https://api.github.com/repos/${REPO}/contents/${r.path}?ref=${encodeURIComponent(r.ref || 'dl')}`, { headers: { ...hdr(), Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+    if (f.status === 404) throw new Error('the file is gone from GitHub (only the newest 6 are kept) — it is still on the Mac in ~/Octopus/downloads');
+    if (!f.ok) throw new Error(`GitHub answered ${f.status}`);
+    const blob = await f.blob(), u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = r.name || 'video.mp4'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    $('dlMsg').textContent = `Saved: ${r.name}`; $('dlMsg').className = 'msg ok';
+  } catch (e) { $('dlMsg').textContent = e.message; $('dlMsg').className = 'msg bad'; }
+  finally { if (btn) { btn.disabled = false; btn.textContent = was; } }
+}
+async function dlWatch(d) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 25 * 60000) {
+    await new Promise((r) => setTimeout(r, 4000));
+    let f = null; try { f = await getFile(`downloads/results/${d.id}.json`); } catch { continue; }
+    if (!f) continue;
+    let r; try { r = JSON.parse(f.text); } catch { continue; }
+    d.res = r; dlStore(); dlRender();
+    if (r.state === 'done') { $('dlMsg').textContent = 'Ready — saving…'; $('dlMsg').className = 'msg'; await dlSave(r); return; }
+    if (r.state === 'error') { $('dlMsg').textContent = r.reason || 'The download failed'; $('dlMsg').className = 'msg bad'; return; }
+    $('dlMsg').textContent = 'Downloading on your Mac…'; $('dlMsg').className = 'msg';
+  }
+  $('dlMsg').textContent = 'No answer from the Mac yet — is it awake and is the lab running? It will still finish; check again later.'; $('dlMsg').className = 'msg bad';
+}
+$('dlBtn').onclick = async () => {
+  const url = $('dlUrl').value.trim();
+  if (!/^https?:\/\/\S+\.\S+/i.test(url)) { $('dlMsg').textContent = 'Paste a full link that starts with https://'; $('dlMsg').className = 'msg bad'; return; }
+  const id = `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 8)}`;
+  const d = { id, url, q: $('dlQ').value, at: Date.now() };
+  $('dlBtn').disabled = true; $('dlMsg').textContent = 'Sending to your Mac…'; $('dlMsg').className = 'msg';
+  try {
+    await putFile(`downloads/requests/${id}.json`, JSON.stringify({ id, url, quality: d.q, at: d.at, from: 'ink-remote' }, null, 1), `Ink Remote: download ${id}`);
+    dlRecent.unshift(d); dlStore(); dlRender(); $('dlUrl').value = '';
+    $('dlMsg').textContent = 'Sent — waiting for your Mac…';
+    dlWatch(d);
+  } catch (e) { $('dlMsg').textContent = e.message; $('dlMsg').className = 'msg bad'; }
+  finally { $('dlBtn').disabled = false; }
+};
+dlRender();
+for (const d of dlRecent) if (!d.res || (d.res.state !== 'done' && d.res.state !== 'error')) if (Date.now() - d.at < 30 * 60000) dlWatch(d);
+
 $('send').onclick = async () => {
   const lines = $('topics').value.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   if (!lines.length) { $('sendMsg').textContent = 'Write at least one headline.'; return; }
