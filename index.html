@@ -229,11 +229,18 @@ function dlRender() {
 async function dlSave(r, btn) {
   const was = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   try {
-    const f = await fetch(`https://api.github.com/repos/${REPO}/contents/${r.path}?ref=${encodeURIComponent(r.ref || 'dl')}`, { headers: { ...hdr(), Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
-    if (f.status === 404) throw new Error('this file is no longer available (only the newest 6 are kept) — download it again');
-    if (!f.ok) throw new Error(`GitHub answered ${f.status}`);
-    const blob = await f.blob(), u = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = u; a.download = r.name || 'video.mp4'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    // 13 Dec: a big file comes in pieces (r.parts) — fetched one by one and joined into one file here
+    const paths = r.parts?.length ? r.parts : [r.path], blobs = [];
+    for (let i = 0; i < paths.length; i++) {
+      if (paths.length > 1) { $('dlMsg').textContent = `Saving ${r.name} — piece ${i + 1} of ${paths.length}…`; $('dlMsg').className = 'msg'; }
+      const f = await fetch(`https://api.github.com/repos/${REPO}/contents/${paths[i]}?ref=${encodeURIComponent(r.ref || 'dl')}`, { headers: { ...hdr(), Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+      if (f.status === 404) throw new Error('this file is no longer available (only the newest downloads are kept) — download it again');
+      if (!f.ok) throw new Error(`GitHub answered ${f.status}`);
+      blobs.push(await f.blob());
+    }
+    const type = /\.m4a$/i.test(r.name || '') ? 'audio/mp4' : 'video/mp4';
+    const u = URL.createObjectURL(new Blob(blobs, { type })), a = document.createElement('a');
+    a.href = u; a.download = r.name || 'video.mp4'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000);
     $('dlMsg').textContent = `Saved: ${r.name}`; $('dlMsg').className = 'msg ok';
   } catch (e) { $('dlMsg').textContent = e.message; $('dlMsg').className = 'msg bad'; }
   finally { if (btn) { btn.disabled = false; btn.textContent = was; } }
