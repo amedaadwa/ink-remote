@@ -91,7 +91,7 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
   <section class="card" id="dlCard" hidden>
     <h2>Download a video</h2>
     <input id="dlUrl" type="url" inputmode="url" placeholder="https://youtube.com/shorts/…" autocomplete="off">
-    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac downloads it, then it saves here.</div>
+    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac fetches it for a moment (nothing is kept there), then it saves on this device.</div>
     <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><span class="msg" id="dlMsg"></span></div>
     <div id="dlList"></div>
   </section>
@@ -230,7 +230,7 @@ async function dlSave(r, btn) {
   const was = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   try {
     const f = await fetch(`https://api.github.com/repos/${REPO}/contents/${r.path}?ref=${encodeURIComponent(r.ref || 'dl')}`, { headers: { ...hdr(), Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
-    if (f.status === 404) throw new Error('the file is gone from GitHub (only the newest 6 are kept) — it is still on the Mac in ~/Octopus/downloads');
+    if (f.status === 404) throw new Error('this file is no longer available (only the newest 6 are kept) — download it again');
     if (!f.ok) throw new Error(`GitHub answered ${f.status}`);
     const blob = await f.blob(), u = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = u; a.download = r.name || 'video.mp4'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
