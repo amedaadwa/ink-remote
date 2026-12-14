@@ -1,4 +1,4 @@
-<!doctype html>
+<!doctyp<button id="dlPhone" class="ghost" title="Needs the Ink Download shortcut (one-time setup)">On this phone</button>e html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -283,6 +283,7 @@ async function cobaltGet(url, q, say) {
   }
   throw new Error(last);
 }
+const phoneBtn = () => { const u = $('dlUrl').value.trim(); if (!/^https?:\/\//i.test(u)) { $('dlMsg').textContent = 'Paste a link first'; $('dlMsg').className = 'msg bad'; return; } location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Ink Download')}&input=text&text=${encodeURIComponent(u)}`; };
 const macAwake = () => S?.at && Date.now() - S.at < 15 * 60000;
 $('dlBtn').onclick = async () => {
   const u0 = $('dlUrl').value.trim();
@@ -297,7 +298,9 @@ $('dlBtn').onclick = async () => {
     } catch (e) {
       $('dlBtn').disabled = false;
       if (!/youtu\.?be/i.test(u0)) return dlViaMac(); // other sites: GitHub's servers can still try (the YouTube block is YouTube's only)
-      say(`The public servers could not get it (${e.message}). It will work when your Mac is back on.`, 'msg bad');
+      say(`The public servers could not get it (${e.message}).`, 'msg bad');
+      // 14 Dec: the sure way without the Mac — the phone downloads it itself (Shortcut "Ink Download" → a-Shell → yt-dlp)
+      $('dlMsg').insertAdjacentHTML('beforeend', ` <a href="shortcuts://run-shortcut?name=${encodeURIComponent('Ink Download')}&input=text&text=${encodeURIComponent(u0)}">Download on this phone instead</a>`);
     }
     finally { $('dlBtn').disabled = false; }
     return;
@@ -318,6 +321,7 @@ async function dlViaMac() {
   } catch (e) { $('dlMsg').textContent = e.message; $('dlMsg').className = 'msg bad'; }
   finally { $('dlBtn').disabled = false; }
 }
+$('dlPhone').onclick = phoneBtn;
 dlRender();
 // 13 Dec: files Claude made for the owner (result "by":"claude") show up on every device, newest first
 async function dlFromClaude() {
