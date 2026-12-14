@@ -91,7 +91,7 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
   <section class="card" id="dlCard" hidden>
     <h2>Download a video</h2>
     <input id="dlUrl" type="url" inputmode="url" placeholder="https://youtube.com/shorts/…" autocomplete="off">
-    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac fetches it for a moment (nothing is kept there), then it saves on this device.</div>
+    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac fetches it for a moment (nothing is kept there), then it saves on this device. When the Mac is off, a public download server is asked instead.</div>
     <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><span class="msg" id="dlMsg"></span></div>
     <div id="dlList"></div>
   </section>
@@ -216,6 +216,9 @@ $('cancel').onclick = () => command('cancel connect', $('connMsg'), 'Cancelled.'
 // yt-dlp and puts the file on the branch "dl"; this page waits for downloads/results/<id>.json, then saves the file here.
 const DL_KEY = 'inkDlRecent';
 let dlRecent = []; try { dlRecent = JSON.parse(localStorage.getItem(DL_KEY) || '[]'); } catch {}
+// 14 Dec (owner): errors show once, then go — on reload, failed downloads and ones that never got an answer are cleared
+dlRecent = dlRecent.filter((d) => d.res?.state !== 'error' && !(d.res?.state !== 'done' && Date.now() - (d.at || 0) > 30 * 60000));
+try { localStorage.setItem(DL_KEY, JSON.stringify(dlRecent)); } catch {}
 const dlStore = () => { dlRecent = dlRecent.slice(0, 8); try { localStorage.setItem(DL_KEY, JSON.stringify(dlRecent)); } catch {} };
 const dlSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 function dlRender() {
@@ -259,7 +262,49 @@ async function dlWatch(d) {
   }
   $('dlMsg').textContent = 'No answer from the Mac yet — is it awake and is the lab running? It will still finish; check again later.'; $('dlMsg').className = 'msg bad';
 }
+// 14 Dec (owner: "my Mac is off — find another way"): public cobalt servers (open-source downloader, github.com/imputnet/cobalt).
+// This phone asks one directly; the server fetches the video and hands back a link that saves here. Nothing touches the Mac or GitHub.
+// Servers come and go and YouTube blocks some of them, so several are tried in turn; the one that worked is tried first next time.
+const COBALT = ['https://cobaltapi.cjs.nz', 'https://api.cobalt.liubquanti.click', 'https://cobalt-api.meowing.de', 'https://cobalt-api.clxxped.lol', 'https://cobaltapi.squair.xyz', 'https://cobalt-backend.canine.tools', 'https://api.cobalt.blackcat.sweeux.org'];
+const cobaltList = () => { let good = ''; try { good = localStorage.getItem('inkCobaltGood') || ''; } catch {} return good ? [good, ...COBALT.filter((x) => x !== good)] : COBALT; };
+async function cobaltGet(url, q, say) {
+  const body = { url, filenameStyle: 'basic', downloadMode: q === 'audio' ? 'audio' : 'auto', videoQuality: q === 'audio' ? '1080' : q, youtubeVideoCodec: 'h264', alwaysProxy: true };
+  let last = 'no server answered';
+  for (const api of cobaltList()) {
+    const host = api.replace(/^https:\/\//, '');
+    say(`Trying ${host}…`);
+    try {
+      const r = await fetch(api + '/', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      const j = await r.json().catch(() => ({}));
+      const link = j.status === 'tunnel' || j.status === 'redirect' ? j.url : j.status === 'picker' ? j.picker?.find((x) => x.type === 'video')?.url || j.picker?.[0]?.url : '';
+      if (link) { try { localStorage.setItem('inkCobaltGood', api); } catch {} return { link, name: j.filename || 'video.mp4', host }; }
+      last = `${host}: ${j.error?.code || j.status || 'HTTP ' + r.status}`;
+    } catch (e) { last = `${host}: ${e.name === 'TimeoutError' ? 'no answer in 30 s' : 'not reachable'}`; }
+  }
+  throw new Error(last);
+}
+const macAwake = () => S?.at && Date.now() - S.at < 15 * 60000;
 $('dlBtn').onclick = async () => {
+  const u0 = $('dlUrl').value.trim();
+  if (/^https?:\/\/\S+\.\S+/i.test(u0) && !macAwake()) {
+    const say = (t, c = 'msg') => { $('dlMsg').textContent = t; $('dlMsg').className = c; };
+    $('dlBtn').disabled = true;
+    try {
+      say('Your Mac is off — asking a public download server directly…');
+      const g = await cobaltGet(u0, $('dlQ').value, say);
+      const a = document.createElement('a'); a.href = g.link; a.download = g.name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+      say(`Saving ${g.name} (via ${g.host})… if it opens as a video instead, tap Share → Save Video.`, 'msg ok'); $('dlUrl').value = '';
+    } catch (e) {
+      $('dlBtn').disabled = false;
+      if (!/youtu\.?be/i.test(u0)) return dlViaMac(); // other sites: GitHub's servers can still try (the YouTube block is YouTube's only)
+      say(`The public servers could not get it (${e.message}). It will work when your Mac is back on.`, 'msg bad');
+    }
+    finally { $('dlBtn').disabled = false; }
+    return;
+  }
+  return dlViaMac();
+};
+async function dlViaMac() {
   const url = $('dlUrl').value.trim();
   if (!/^https?:\/\/\S+\.\S+/i.test(url)) { $('dlMsg').textContent = 'Paste a full link that starts with https://'; $('dlMsg').className = 'msg bad'; return; }
   const id = `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -272,7 +317,7 @@ $('dlBtn').onclick = async () => {
     dlWatch(d);
   } catch (e) { $('dlMsg').textContent = e.message; $('dlMsg').className = 'msg bad'; }
   finally { $('dlBtn').disabled = false; }
-};
+}
 dlRender();
 // 13 Dec: files Claude made for the owner (result "by":"claude") show up on every device, newest first
 async function dlFromClaude() {
