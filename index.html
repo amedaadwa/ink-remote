@@ -1,4 +1,4 @@
-<!doctyp<button id="dlPhone" class="ghost" title="Needs the Ink Download shortcut (one-time setup)">On this phone</button>e html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -92,7 +92,7 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
     <h2>Download a video</h2>
     <input id="dlUrl" type="url" inputmode="url" placeholder="https://youtube.com/shorts/…" autocomplete="off">
     <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac fetches it for a moment (nothing is kept there), then it saves on this device. When the Mac is off, a public download server is asked instead.</div>
-    <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><span class="msg" id="dlMsg"></span></div>
+    <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><button id="dlPhone" class="ghost" title="Needs the Ink Download shortcut (one-time setup)">On this phone</button><span class="msg" id="dlMsg"></span></div>
     <div id="dlList"></div>
   </section>
   <nav class="tabs" id="tabs" hidden><button data-tab="control" class="on">Control</button><button data-tab="stats">Stats</button></nav>
