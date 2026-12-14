@@ -106,7 +106,7 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
   </section>
   <section class="card" id="statsChans" hidden><h2>Channels</h2><div id="schans"></div></section>
   <section class="card" id="statsVids" hidden>
-    <div class="row between"><h2>Shorts</h2><div class="row"><select id="vsort"><option value="views">Most views</option><option value="gain">Most new views</option><option value="rising">Rising now</option><option value="newest">Newest</option><option value="likes">Most likes</option></select><select id="vch"><option value="">All channels</option></select></div></div>
+    <div class="row between"><h2 id="vhead">Shorts</h2><div class="row"><select id="vkind"><option value="short">Shorts</option><option value="long">Long videos</option><option value="">All videos</option></select><select id="vsort"><option value="views">Most views</option><option value="gain">Most new views</option><option value="rising">Rising now</option><option value="newest">Newest</option><option value="likes">Most likes</option></select><select id="vch"><option value="">All channels</option></select></div></div>
     <div id="svids"></div>
   </section>
 
@@ -361,7 +361,7 @@ const idb = (() => { let p; const open = () => p ||= new Promise((res, rej) => {
   const get = async (k) => { try { const db = await open(); return await new Promise((res) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); }); } catch { return null; } };
   const set = async (k, v) => { try { const db = await open(); return await new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); } catch { return false; } };
   return { get, set }; })();
-let ST = null, range = '7d', vsort = 'views', vch = '', before = null, liveAt = 0, sharedAt = 0;
+let ST = null, range = '7d', vsort = 'views', vch = '', vkind = 'short', before = null, liveAt = 0, sharedAt = 0;
 try { range = localStorage.getItem('inkStatsRange') || range; } catch {}
 async function restoreStats() {
   const o = await idb.get('stats');
@@ -394,7 +394,7 @@ function mergeStats(A, B) {
     const a = A[k]?.[id], b = B[k]?.[id];
     if (!a || !b) { out[k][id] = a || b; continue; }
     const newer = (b.hist?.at(-1)?.[0] || 0) > (a.hist?.at(-1)?.[0] || 0) ? b : a, other = newer === a ? b : a;
-    out[k][id] = { ...other, ...newer, topic: newer.topic || other.topic, a: a.a || b.a, analytics: a.analytics || b.analytics, hist: mergeHist(a.hist, b.hist) };
+    out[k][id] = { ...other, ...newer, topic: newer.topic || other.topic, dur: newer.dur || other.dur, a: a.a || b.a, analytics: a.analytics || b.analytics, hist: mergeHist(a.hist, b.hist) };
   }
   return out;
 }
@@ -419,6 +419,7 @@ const sumGain = (vids, t0, t1) => { let g = 0, seen = false; for (const v of vid
 const rising = (v) => { const h = v.h; if (h.length < 2) return null; const end = h[h.length - 1], from = Math.max(end[0] - DAY, h[0][0]), span = (end[0] - from) / HOUR; return span < 0.5 ? null : (end[1] - at(h, from, 1)) / span; };
 async function ytGet(path, q) { const u = new URL(`https://www.googleapis.com/youtube/v3/${path}`); for (const [k, v] of Object.entries({ ...q, key: ytKey })) u.searchParams.set(k, v); const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error?.message || `YouTube answered ${r.status}`); return j; }
 // live: read YouTube right now with the key on this device (public numbers only; the newest 50 uploads of each channel)
+const isoSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0; };
 let ytKey = ''; try { ytKey = localStorage.getItem('inkYtKey') || ''; } catch {}
 async function liveRead() {
   if (!ST) await loadStats();
@@ -428,9 +429,10 @@ async function liveRead() {
   for (const x of c.items || []) { const s = x.statistics || {}; L.channels[x.id] = { title: x.snippet?.title || '', subs: +s.subscriberCount || 0, views: +s.viewCount || 0, videos: +s.videoCount || 0, hist: [[now, +s.subscriberCount || 0, +s.viewCount || 0, +s.videoCount || 0]] }; }
   await Promise.all(Object.keys(L.channels).map(async (id) => {
     const p = await ytGet('playlistItems', { part: 'contentDetails', playlistId: 'UU' + id.slice(2), maxResults: 50 }).catch(() => ({ items: [] }));
-    const vids = (p.items || []).map((x) => x.contentDetails?.videoId).filter(Boolean); if (!vids.length) return;
-    const v = await ytGet('videos', { part: 'snippet,statistics', id: vids.join(','), maxResults: 50 });
-    for (const x of v.items || []) { const s = x.statistics || {}, row = [now, +s.viewCount || 0, +s.likeCount || 0, +s.commentCount || 0]; L.videos[x.id] = { ch: id, title: x.snippet?.title || '', pub: Date.parse(x.snippet?.publishedAt) || 0, views: row[1], likes: row[2], comments: row[3], hist: [row] }; }
+    const pl = await ytGet('playlistItems', { part: 'contentDetails', playlistId: 'UULF' + id.slice(2), maxResults: 50 }).catch(() => ({ items: [] }));
+    const all = [...new Set([...(p.items || []), ...(pl.items || [])].map((x) => x.contentDetails?.videoId).filter(Boolean))]; if (!all.length) return;
+    const v = { items: [] }; for (let i = 0; i < all.length; i += 50) v.items.push(...((await ytGet('videos', { part: 'snippet,statistics,contentDetails', id: all.slice(i, i + 50).join(','), maxResults: 50 })).items || []));
+    for (const x of v.items || []) { const s = x.statistics || {}, row = [now, +s.viewCount || 0, +s.likeCount || 0, +s.commentCount || 0]; L.videos[x.id] = { dur: isoSec(x.contentDetails?.duration), ch: id, title: x.snippet?.title || '', pub: Date.parse(x.snippet?.publishedAt) || 0, views: row[1], likes: row[2], comments: row[3], hist: [row] }; }
   }));
   return L;
 }
@@ -509,15 +511,20 @@ function renderStats() {
   const sel = $('vch'); const cur = sel.value; sel.innerHTML = '<option value="">All channels</option>' + chans.slice().sort((a, b) => a.title.localeCompare(b.title)).map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join(''); sel.value = cur;
   let vids = V.map((v) => ({ ...v, rise: rising(v) }));
   if (vch) vids = vids.filter((v) => v.ch === vch);
+  // 14 Dec (owner): long videos too. A video is long when YouTube says it runs over 3 min; unknown length counts as a Short
+  const isLong = (v) => (v.dur || 0) > 180;
+  if (vkind) vids = vids.filter((v) => (vkind === 'long') === isLong(v));
+  $('vhead').textContent = { short: 'Shorts', long: 'Long videos', '': 'All videos' }[vkind];
   const key = { views: (v) => v.views, gain: (v) => v.gain ?? -1, rising: (v) => v.rise ?? -1, newest: (v) => v.pub, likes: (v) => v.likes }[vsort] || ((v) => v.views);
   vids.sort((a, b) => key(b) - key(a));
   const ct = Object.fromEntries(chans.map((c) => [c.id, c]));
-  $('svids').innerHTML = vids.slice(0, 60).map((v) => `<a class="vid" href="https://www.youtube.com/shorts/${encodeURIComponent(v.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><div><div class="vt">${esc(v.title)}</div><div class="vm">${esc(ct[v.ch]?.title || '')} · ${vAge(v.pub)}${v.rise != null && v.rise >= 0.5 ? ` · ↑${num(Math.round(v.rise))}/h` : ''}</div></div><div class="vn"><b>${num(v.views)}</b>${delta(v.gain)}<div class="vm">${num(v.likes)} ♥ · ${num(v.comments)} 💬</div></div></a>`).join('') || '<div class="muted">No Shorts yet.</div>';
+  $('svids').innerHTML = vids.slice(0, 60).map((v) => `<a class="vid" href="https://www.youtube.com/${(v.dur || 0) > 180 ? 'watch?v=' : 'shorts/'}${encodeURIComponent(v.id)}" target="_blank" rel="noopener"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><div><div class="vt">${esc(v.title)}</div><div class="vm">${esc(ct[v.ch]?.title || '')} · ${vAge(v.pub)}${(v.dur || 0) > 180 ? ` · ${Math.floor(v.dur / 60)}:${String(v.dur % 60).padStart(2, '0')}` : ''}${v.rise != null && v.rise >= 0.5 ? ` · ↑${num(Math.round(v.rise))}/h` : ''}</div></div><div class="vn"><b>${num(v.views)}</b>${delta(v.gain)}<div class="vm">${num(v.likes)} ♥ · ${num(v.comments)} 💬</div></div></a>`).join('') || '<div class="muted">No Shorts yet.</div>';
 }
 $('ytKey').value = ytKey ? '••••••••' : '';
 $('saveKey').onclick = async () => { const k = $('ytKey').value.trim(); if (!k || k.startsWith('•')) return; ytKey = k; $('keyMsg').textContent = 'Checking…'; try { await ytGet('channels', { part: 'id', id: 'UC_x5XG1OV2P6uZZ5FSM9Ttw' }); try { localStorage.setItem('inkYtKey', k); } catch {} $('ytKey').value = '••••••••'; $('keyMsg').textContent = 'Saved ✓ — Refresh now reads YouTube directly.'; } catch (e) { ytKey = ''; $('keyMsg').textContent = e.message; $('keyMsg').className = 'msg bad'; } };
 for (const b of document.querySelectorAll('#range button')) b.onclick = () => { range = b.dataset.r; try { localStorage.setItem('inkStatsRange', range); } catch {} renderStats(); };
 $('vsort').onchange = (e) => { vsort = e.target.value; renderStats(); };
+$('vkind').onchange = (e) => { vkind = e.target.value; renderStats(); };
 $('vch').onchange = (e) => { vch = e.target.value; renderStats(); };
 $('statsRefresh').onclick = async () => {
   if (ST?.at) { before = { at: ST.at, ch: Object.fromEntries(Object.entries(ST.channels || {}).map(([id, c]) => [id, [c.subs || 0, c.views || 0, c.videos || 0]])), v: Object.fromEntries(prep(ST).V.map((v) => [v.id, v.views])) }; await saveStats(); }
