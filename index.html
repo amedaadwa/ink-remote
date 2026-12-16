@@ -95,7 +95,7 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
     <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><button id="dlPhone" class="ghost" title="Needs the Ink Download shortcut (one-time setup)">On this phone</button><span class="msg" id="dlMsg"></span></div>
     <div id="dlList"></div>
   </section>
-  <nav class="tabs" id="tabs" hidden><button data-tab="control" class="on">Control</button><button data-tab="stats">Stats</button></nav>
+  <nav class="tabs" id="tabs" hidden><button data-tab="control" class="on">Control</button><button data-tab="stats">Stats</button><button data-tab="sources">Sources</button></nav>
   <section class="card" id="statsCard" hidden>
     <div class="row between"><h2>Stats</h2><span class="muted" id="statsAt"></span></div>
     <div class="seg" id="range"><button data-r="last">Since refresh</button><button data-r="1h">1 h</button><button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="28d">28 days</button></div>
@@ -110,6 +110,15 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
     <div id="svids"></div>
   </section>
 
+  <!-- 16 Dec: Sources — each channel's remake sources and the library's, with "This is my channel" (Ink: remote/sources.json; changes go as "sources …" commands) -->
+  <section class="card" id="srcCard" hidden>
+    <div class="row between"><h2>Sources</h2><span class="muted" id="srcSeen"></span></div>
+    <p class="muted" style="margin:0">The channels each of your channels remakes from, and the library's sources. Tick <b>This is my channel</b> only for your own channels: what comes from a ticked channel gets its watermarks removed first. Unticked ones are never changed.</p>
+    <select id="srcPick"></select>
+    <div class="list" id="srcList"></div>
+    <div class="row"><input id="srcAdd" placeholder="@handle or the channel link" spellcheck="false" autocapitalize="off" style="flex:1;min-width:160px"><label class="muted"><input type="checkbox" id="srcAddMine"> This is my channel</label><button id="srcAddBtn">Add</button></div>
+    <div class="msg" id="srcMsg"></div>
+  </section>
   <section class="card" id="setup" hidden>
     <h2>Connect this device</h2>
     <p class="muted">Paste your ink-lab GitHub token (Contents: read and write). It stays in this browser on this device only.</p>
@@ -179,9 +188,9 @@ async function load() {
   } catch (e) { $('seen').textContent = e.message; }
 }
 let tab = 'control'; try { tab = localStorage.getItem('inkRemoteTab') || 'control'; } catch {}
-const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'];
-function show(on) { if (on) setTimeout(dlFromClaude, 0); $('setup').hidden = on; $('tabs').hidden = !on; $('dlCard').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
-for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); if (tab === 'stats') loadStats(); };
+const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'], SOURCES = ['srcCard'];
+function show(on) { if (on) setTimeout(dlFromClaude, 0); $('setup').hidden = on; $('tabs').hidden = !on; $('dlCard').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const id of SOURCES) $(id).hidden = !on || tab !== 'sources'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
+for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); if (tab === 'stats') loadStats(); if (tab === 'sources') loadSources(); };
 function render() {
   const fresh = Date.now() - S.at < 5 * 60000;
   $('seen').textContent = `Ink wrote ${ago(S.at)}`;
@@ -206,7 +215,41 @@ function watch() { clearInterval(pollTimer); let n = 0; pollTimer = setInterval(
 
 $('saveToken').onclick = async () => { token = $('token').value.trim(); $('setupMsg').textContent = 'Checking…'; try { await getFile('README.md'); try { localStorage.setItem('inkRemoteToken', token); } catch {} $('setupMsg').textContent = ''; load(); } catch (e) { $('setupMsg').textContent = e.message; $('setupMsg').className = 'msg bad'; } };
 $('forgetBtn').onclick = () => { try { localStorage.removeItem('inkRemoteToken'); } catch {} token = ''; S = null; $('seen').textContent = 'Not connected yet'; show(false); };
-$('reload').onclick = () => { load(); loadStats(); };
+$('reload').onclick = () => { load(); loadStats(); if (tab === 'sources') loadSources(); };
+// ---- Sources (16 Dec): Ink writes remote/sources.json { channels: [{ id, title }], remake: { <id>: [{ h, mine }] }, library: { <topic>: [{ p, h, mine }] } };
+// each change is ONE control command (sources <channel id> add|remove|mine|unmine <handle> · sources library <topic> …), shown at once as
+// "sending", then read back from Ink's file. No token or key is ever written here.
+let SRC = null, srcCur = ''; try { srcCur = localStorage.getItem('inkRemoteSrc') || ''; } catch {}
+const srcPending = new Map(); // key → what was sent (until Ink's file shows it)
+async function loadSources() {
+  if (!token) return;
+  try { const f = await getFile('remote/sources.json'); if (!f) { $('srcSeen').textContent = 'Ink has not written its lists yet (it needs the Ink with "sources")'; return; } SRC = JSON.parse(f.text); srcPending.clear(); renderSources(); }
+  catch (e) { $('srcSeen').textContent = e.message; }
+}
+function renderSources() {
+  if (!SRC) return;
+  $('srcSeen').textContent = `Ink wrote ${ago(SRC.at)}`;
+  const opts = [...(SRC.channels || []).map((c) => [`r:${c.id}`, `${c.title} — remake sources`]), ...Object.keys(SRC.library || {}).map((t) => [`l:${t}`, `Library: ${t}`])];
+  if (!opts.some(([v]) => v === srcCur)) srcCur = opts[0]?.[0] || '';
+  $('srcPick').innerHTML = opts.map(([v, n]) => `<option value="${esc(v)}"${v === srcCur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const lib = srcCur.startsWith('l:'), key = srcCur.slice(2), L = ((lib ? SRC.library : SRC.remake) || {})[key] || [];
+  $('srcAdd').placeholder = lib ? 'tiktok:name · instagram:name · youtube:@handle · folder:/path' : '@handle or the channel link';
+  $('srcList').innerHTML = L.length ? L.map((e, i) => { const v = lib ? `${e.p}:${e.h}` : e.h, p = srcPending.get(`${srcCur}|${v.toLowerCase()}`);
+    return `<div class="item"><div class="h">${esc(lib ? `${e.p}: ${e.h}` : e.h)}</div><button class="srcDel" data-i="${i}"${p ? ' disabled' : ''}>Delete</button><div class="m"><label><input type="checkbox" class="srcMine" data-i="${i}"${e.mine ? ' checked' : ''}${p ? ' disabled' : ''}> This is my channel</label>${p ? ` · <span class="muted">${esc(p)} — sent, Ink applies it within a minute</span>` : e.mine ? ' · watermarks removed' : ''}</div></div>`; }).join('') : '<div class="muted">No sources here yet.</div>';
+  const who = lib ? `library ${key}` : key === '*' ? 'any' : key;
+  for (const b of document.querySelectorAll('.srcMine')) b.onchange = () => { const e = L[+b.dataset.i], v = lib ? `${e.p}:${e.h}` : e.h; srcPending.set(`${srcCur}|${v.toLowerCase()}`, b.checked ? 'ticking' : 'unticking'); renderSources(); command(`sources ${who} ${b.checked ? 'mine' : 'unmine'} ${v}`, $('srcMsg'), 'Sent.'); srcWatch(); };
+  for (const b of document.querySelectorAll('.srcDel')) b.onclick = () => { const e = L[+b.dataset.i], v = lib ? `${e.p}:${e.h}` : e.h; if (!confirm(`Delete ${e.h} from this list?`)) return; srcPending.set(`${srcCur}|${v.toLowerCase()}`, 'deleting'); renderSources(); command(`sources ${who} remove ${v}`, $('srcMsg'), `Sent — ${e.h} is deleted within a minute${lib ? '' : ' (its not-yet-made Shorts leave the remake list)'}.`); srcWatch(); };
+}
+function srcWatch() { let n = 0; const t = setInterval(() => { loadSources(); if (++n >= 8) clearInterval(t); }, 15000); }
+$('srcPick').onchange = () => { srcCur = $('srcPick').value; try { localStorage.setItem('inkRemoteSrc', srcCur); } catch {} renderSources(); };
+$('srcAddBtn').onclick = () => {
+  const v = $('srcAdd').value.trim(); if (!v || !srcCur) return;
+  if (/\s/.test(v) && !/^folder:/i.test(v)) { $('srcMsg').textContent = 'One handle or link at a time.'; $('srcMsg').className = 'msg bad'; return; }
+  const lib = srcCur.startsWith('l:'), key = srcCur.slice(2), who = lib ? `library ${key}` : key === '*' ? 'any' : key, mine = $('srcAddMine').checked;
+  command(`sources ${who} add ${v}${mine ? ' mine' : ''}`, $('srcMsg'), `Sent — ${v} is added within a minute${lib ? '' : ' (its Shorts join the remake list)'}.`);
+  $('srcAdd').value = ''; $('srcAddMine').checked = false; srcWatch();
+};
+if (tab === 'sources') setTimeout(loadSources, 0);
 async function command(c, msgEl, done) { msgEl.textContent = 'Sending…'; msgEl.className = 'msg'; try { await append('inbox/control.txt', CONTROL_HEAD, [c], `Ink Remote: ${c}`); msgEl.textContent = done; watch(); } catch (e) { msgEl.textContent = e.message; msgEl.className = 'msg bad'; } }
 $('pause').onclick = () => command('pause', $('ctlMsg'), 'Sent — Ink pauses within a minute.');
 $('resume').onclick = () => command('resume', $('ctlMsg'), 'Sent — Ink resumes within a minute.');
