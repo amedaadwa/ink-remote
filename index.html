@@ -201,6 +201,7 @@ code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--chip); pad
     <div class="row"><button class="primary" id="twGo" disabled>Start</button><span class="msg" id="twMsg"></span></div>
   </section>
   <section class="card" id="twNow" data-page="twin" hidden></section>
+  <section class="card" id="twQueue" data-page="twin" hidden></section>
   <div id="twResults" data-page="twin" hidden class="stackcards"></div>
 
   <!-- ================= Shorts: the switches and each channel's Shorts / BZ -->
@@ -778,7 +779,7 @@ $('twGo').onclick = async () => {
     else if ($('twThumbPath').value.trim()) kv.push(`thumb=${$('twThumbPath').value.trim()}`);
     const vis = twVis === 'off' ? 'keep' : twVis === 'schedule' ? `schedule ${new Date($('twAt').value).toISOString()}` : twVis;
     const line = [`twin full ${$('twLink').value.trim()}`, v1($('twCh').value), ...($('twHost').checked ? ['host'] : []), twMode, vis, ...kv].join(' :: ');
-    await command(line, $('twMsg'), `Sent — Ink starts the twin within a minute${vis === 'keep' ? '; it stays on your Mac until you press Upload' : ' and uploads it by itself when it is done'}.`);
+    await command(line, $('twMsg'), `Sent — ${$('twGo').textContent === 'Add to queue' ? 'it joins the queue and starts by itself after the one being made' : 'Ink starts the twin within a minute'}${vis === 'keep' ? '; it stays on your Mac until you press Upload' : ' and uploads it by itself when it is done'}.`);
     $('twLink').value = ''; $('twThumbFile').value = '';
   } catch (e) { say($('twMsg'), e.message, 'msg bad'); }
   twReady();
@@ -851,10 +852,19 @@ function twCard(r) {
   };
   return el;
 }
+// 17 Dec: the twins waiting in line (one is made at a time; the next starts by itself) — Remove = twin unqueue
+function twQueue(Q = []) {
+  const box = $('twQueue');
+  box.style.display = Q.length ? '' : 'none';
+  const vis = (j) => (!j.upload || j.upload === 'off' ? 'keep on the Mac' : j.upload === 'private' ? 'then a draft' : j.upload === 'schedule' ? `then scheduled${j.publishAt ? ' ' + when(j.publishAt) : ''}` : `then ${j.upload}`);
+  box.innerHTML = `<h2>Next in line (${Q.length})</h2><div class="list">` + Q.map((j, i) => `<div class="item"><div class="h">${i + 1}. → ${esc(j.channel)}</div><button data-unq="${esc(j.id)}">Remove</button><div class="m">${esc(j.mode)} · ${esc(vis(j))} · ${esc(j.url)}</div></div>`).join('') + '</div><div class="msg" id="twQMsg"></div>';
+  for (const b of box.querySelectorAll('[data-unq]')) b.onclick = () => { b.disabled = true; command(`twin unqueue ${b.dataset.unq}`, $('twQMsg'), 'Sent — it leaves the queue within a minute.'); };
+}
 function renderTwin() {
-  twForm(); twNow(S.twin?.current);
+  twForm(); twNow(S.twin?.current); twQueue(S.twin?.queue || []);
+  const busy = ['running', 'needs-script'].includes(S.twin?.current?.state); $('twGo').textContent = busy ? 'Add to queue' : 'Start';
   if (document.activeElement?.closest?.('#twResults')) return; // never redraw under the owner's typing
-  const L = S.twin?.results || [];
+  const L = (S.twin?.results || []).filter((r) => r.state !== 'removed');
   $('twResults').replaceChildren(...L.map(twCard));
   if (!L.length) $('twResults').innerHTML = '<section class="card"><div class="muted">No twins yet.</div></section>';
 }
