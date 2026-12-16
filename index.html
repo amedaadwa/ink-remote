@@ -80,45 +80,67 @@ details summary { cursor: pointer; color: var(--fg2); font-size: 13px; }
 .vid .vn { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
 .vid .vn b { display: block; font-size: 15px; }
 select { font: 14px var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+/* 16 Dec reorganisation: one section at a time behind the tab bar (bottom on a phone, top on a wide screen) */
+[hidden] { display: none !important; }
+main { padding-bottom: 76px; }
+header.top { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 4px 0 8px; margin-top: -4px; }
+.icon-btn { width: 40px; height: 40px; padding: 0; font-size: 18px; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; padding: 6px max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-bottom)); border-radius: 0; background: var(--card); border-top: 1px solid var(--line); }
+.tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; font-size: 11px; font-weight: 600; color: var(--fg3); background: transparent; border: 0; border-radius: 10px; }
+.tabs button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tabs button.on { color: var(--accent); background: var(--chip); box-shadow: none; }
+@media (min-width: 760px) {
+  main { max-width: 720px; padding-bottom: 0; }
+  .tabs { position: sticky; top: 64px; bottom: auto; border-radius: 12px; border: 1px solid var(--line); padding: 4px; }
+  .tabs button { flex-direction: row; justify-content: center; font-size: 13.5px; gap: 7px; padding: 8px; }
+  .tabs button svg { width: 18px; height: 18px; }
+}
+.btnrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+button.danger-ghost { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.lab { font-size: 13px; font-weight: 600; color: var(--fg2); margin-bottom: -4px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--fg2); }
+.check input { width: auto; }
+.stack { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+.stackcards { display: flex; flex-direction: column; gap: 14px; }
+.two { display: grid; grid-template-columns: 1fr 100px; gap: 8px; } .two > div { display: flex; flex-direction: column; gap: 8px; }
+select { width: auto; max-width: 100%; min-height: 40px; }
+#twinNew select, #twinNew input:not([type=checkbox]), #srcPick { width: 100%; }
+.seg.full { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--chip); padding: 4px; border-radius: 12px; }
+.seg.full.four { grid-template-columns: 1.5fr 1fr 1.2fr 1fr; }
+.seg.full button { border: 0; background: transparent; border-radius: 9px; padding: 9px; font-size: 14px; }
+.seg.full button.on { background: var(--card); color: var(--fg); border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.set { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.set > span:first-child { font-weight: 600; font-size: 14px; display: flex; flex-direction: column; }
+.set small { font-weight: 400; }
+.log { font: 12.5px/1.45 ui-monospace, Menlo, monospace; color: var(--fg2); display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.stages { display: flex; flex-wrap: wrap; gap: 5px; }
+.stages span { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--chip); color: var(--fg3); }
+.stages span.done { color: var(--ok); } .stages span.now { color: var(--accent-ink); background: var(--accent); font-weight: 700; }
+.sheet { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); min-height: 60px; }
+.thumbimg { width: 100%; max-width: 320px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); flex: none; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13.5px; } .kv b { color: var(--fg3); font-weight: 600; }
+.path { font: 12px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.warn { color: var(--warn); font-size: 13px; } .bad { color: var(--bad); font-size: 13px; }
+ol.titles { margin: 0; padding-left: 20px; font-size: 14px; } ol.titles li { margin: 2px 0; }
+main, .card, .stack { min-width: 0; } .card input, .card textarea { max-width: 100%; } a { color: var(--accent); }
+code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--chip); padding: 1px 5px; border-radius: 5px; }
 </style>
 </head>
 <body>
 <main>
-  <header>
+  <header class="top">
     <div><h1>Ink <span>Remote</span></h1><div class="sub" id="seen">Not connected yet</div></div>
-    <button id="reload" title="Read the status again">↻</button>
+    <div class="row"><span id="engine"></span><button id="reload" class="icon-btn" title="Read the status again" aria-label="Reload">↻</button></div>
   </header>
-  <section class="card" id="dlCard" hidden>
-    <h2>Download a video</h2>
-    <input id="dlUrl" type="url" inputmode="url" placeholder="https://youtube.com/shorts/…" autocomplete="off">
-    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac fetches it for a moment (nothing is kept there), then it saves on this device. When the Mac is off, a public download server is asked instead.</div>
-    <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><button id="dlPhone" class="ghost" title="Needs the Ink Download shortcut (one-time setup)">On this phone</button><span class="msg" id="dlMsg"></span></div>
-    <div id="dlList"></div>
-  </section>
-  <nav class="tabs" id="tabs" hidden><button data-tab="control" class="on">Control</button><button data-tab="stats">Stats</button><button data-tab="sources">Sources</button></nav>
-  <section class="card" id="statsCard" hidden>
-    <div class="row between"><h2>Stats</h2><span class="muted" id="statsAt"></span></div>
-    <div class="seg" id="range"><button data-r="last">Since refresh</button><button data-r="1h">1 h</button><button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="28d">28 days</button></div>
-    <div class="tiles" id="tiles"></div>
-    <div><div class="muted" style="margin-bottom:6px" id="barsTitle">Views gained per day (all channels)</div><div class="bars" id="bars"></div><div class="barlab" id="barlab"></div></div>
-    <div class="row"><button class="primary" id="statsRefresh">Refresh</button><span class="msg" id="statsMsg"></span></div>
-    <details id="keyBox"><summary>YouTube API key (live numbers without the Mac)</summary><p class="muted">With a YouTube Data API key, Refresh reads YouTube directly from this device — the Mac can be off. The key stays in this browser only.</p><div class="row"><input id="ytKey" type="password" placeholder="AIza…" autocomplete="off" style="flex:1;min-width:0"><button id="saveKey">Save</button></div><div class="msg" id="keyMsg"></div></details>
-  </section>
-  <section class="card" id="statsChans" hidden><h2>Channels</h2><div id="schans"></div></section>
-  <section class="card" id="statsVids" hidden>
-    <div class="row between"><h2 id="vhead">Shorts</h2><div class="row"><select id="vkind"><option value="short">Shorts</option><option value="long">Long videos</option><option value="">All videos</option></select><select id="vsort"><option value="views">Most views</option><option value="gain">Most new views</option><option value="rising">Rising now</option><option value="newest">Newest</option><option value="likes">Most likes</option></select><select id="vch"><option value="">All channels</option></select></div></div>
-    <div id="svids"></div>
-  </section>
+  <nav class="tabs" id="tabs" hidden aria-label="Sections">
+    <button data-tab="home"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <button data-tab="twin"><svg viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="9" height="7" rx="1.5"/><rect x="8.5" y="8.5" width="9" height="7" rx="1.5"/></svg><span>Twin</span></button>
+    <button data-tab="shorts"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="2"/><path d="m9 8 3 2-3 2z"/></svg><span>Shorts</span></button>
+    <button data-tab="stats"><svg viewBox="0 0 20 20"><path d="M3 16.5h14M5.5 13.5v-4M10 13.5V5.5M14.5 13.5v-6.5"/></svg><span>Stats</span></button>
+    <button data-tab="sources"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="2"/><circle cx="15" cy="5" r="2"/><circle cx="15" cy="15" r="2"/><path d="m7 9 6-3M7 11l6 3"/></svg><span>Sources</span></button>
+    <button data-tab="more"><svg viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/></svg><span>More</span></button>
+  </nav>
 
-  <!-- 16 Dec: Sources — each channel's remake sources and the library's, with "This is my channel" (Ink: remote/sources.json; changes go as "sources …" commands) -->
-  <section class="card" id="srcCard" hidden>
-    <div class="row between"><h2>Sources</h2><span class="muted" id="srcSeen"></span></div>
-    <p class="muted" style="margin:0">The channels each of your channels remakes from, and the library's sources. Tick <b>This is my channel</b> only for your own channels: what comes from a ticked channel gets its watermarks removed first. Unticked ones are never changed.</p>
-    <select id="srcPick"></select>
-    <div class="list" id="srcList"></div>
-    <div class="row"><input id="srcAdd" placeholder="@handle or the channel link" spellcheck="false" autocapitalize="off" style="flex:1;min-width:160px"><label class="muted"><input type="checkbox" id="srcAddMine"> This is my channel</label><button id="srcAddBtn">Add</button></div>
-    <div class="msg" id="srcMsg"></div>
-  </section>
   <section class="card" id="setup" hidden>
     <h2>Connect this device</h2>
     <p class="muted">Paste your ink-lab GitHub token (Contents: read and write). It stays in this browser on this device only.</p>
@@ -126,37 +148,131 @@ select { font: 14px var(--body); color: var(--fg); background: var(--bg); border
     <div class="row"><button class="primary" id="saveToken">Save</button><span class="msg" id="setupMsg"></span></div>
   </section>
 
-  <section class="card" id="statusCard" hidden>
-    <div class="row between"><h2>The engine</h2><span id="engine"></span></div>
+  <!-- ================= Home: what is running, pause / resume / stop, add stories, the queue -->
+  <section class="card" id="statusCard" data-page="home" hidden>
+    <div class="row between"><h2>Ink</h2><span class="muted" id="inkVer"></span></div>
     <div class="row" id="counts"></div>
-    <div class="row"><button id="pause">Pause</button><button id="resume">Resume</button><span class="msg" id="ctlMsg"></span></div>
+    <div class="btnrow"><button id="pause">Pause</button><button id="resume">Resume</button><button id="stopAll" class="danger-ghost">Stop all</button><button id="goAll" hidden>Go again</button></div>
+    <div class="msg" id="ctlMsg"></div>
   </section>
-
-  <section class="card" id="addCard" hidden>
+  <section class="card" id="nowCard" data-page="home" hidden>
+    <h2>Running now</h2>
+    <div class="list" id="nowList"></div>
+  </section>
+  <section class="card" id="addCard" data-page="home" hidden>
     <h2>Add stories</h2>
     <textarea id="topics" placeholder="One headline per line, for example&#10;Mike Love, Beach Boys co-founder, dies at 85&#10;Tyra Banks and Law Roach | the Made by Tyra shirt after she said she put him on TV"></textarea>
     <div class="muted">After a |, optionally say what the story is about. Ink picks the channel.</div>
     <div class="row"><button class="primary" id="send">Send to the queue</button><span class="msg" id="sendMsg"></span></div>
   </section>
-
-
-  <section class="card" id="connectCard" hidden>
-    <h2>Connect a channel</h2>
-    <div id="connectBody" class="muted">Ink asks Google for a short code. Then you open google.com/device on this phone, type the code and pick the channel.</div>
-    <div class="row"><button id="connect">Get a code</button><button id="cancel" hidden>Cancel</button><span class="msg" id="connMsg"></span></div>
-  </section>
-
-  <section class="card" id="queueCard" hidden>
+  <section class="card" id="queueCard" data-page="home" hidden>
     <div class="row between"><h2>Queue</h2><span class="muted" id="qCount"></span></div>
     <div class="list" id="queue"></div>
   </section>
 
-  <section class="card" id="chanCard" hidden>
-    <h2>Channels</h2>
-    <div class="list" id="chans"></div>
+  <!-- ================= Twin: link + channel → made and uploaded by itself -->
+  <section class="card" id="twinNew" data-page="twin" hidden>
+    <h2>New twin</h2>
+    <label class="lab" for="twLink">YouTube link of your video</label>
+    <input id="twLink" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+    <label class="lab" for="twCh">Channel <span class="muted">(required)</span></label>
+    <select id="twCh"></select>
+    <span class="lab">After it is made</span>
+    <div class="seg full four" id="twVis"><button data-v="off">Keep on my Mac</button><button data-v="draft">Draft</button><button data-v="schedule">Scheduled</button><button data-v="public">Public</button></div>
+    <input id="twAt" type="datetime-local" hidden>
+    <div class="muted" id="twVisNote"></div>
+    <span class="lab">Mode</span>
+    <div class="seg full" id="twMode"><button data-m="cut">Cut</button><button data-m="mix">Mix</button><button data-m="hunt">Hunt</button></div>
+    <div class="muted" id="twModeNote"></div>
+    <details id="twMore"><summary>More options</summary><div class="stack">
+      <label class="lab" for="twHunt">Hunt size — fresh clips in Mix (0–8, saved as your default)</label><input id="twHunt" type="number" min="0" max="8" inputmode="numeric">
+      <label class="check"><input type="checkbox" id="twHost"> Host on screen</label>
+      <label class="lab" for="twTitle">Title</label><select id="twTitle"><option value="1">Twin title 1</option><option value="2">Twin title 2</option><option value="3">Twin title 3</option><option value="orig">The original's title</option><option value="custom">My own title…</option></select><input id="twTitleOwn" hidden maxlength="100" placeholder="Your title">
+      <label class="lab" for="twUpCh">Upload to</label><select id="twUpCh"></select>
+      <label class="lab" for="twDesc">Description <span class="muted">(empty = chapters + photo credits)</span></label><textarea id="twDesc" style="min-height:70px"></textarea>
+      <label class="lab" for="twTags">Tags <span class="muted">(comma-separated; empty = the names in the video)</span></label><input id="twTags">
+      <div class="two"><div><label class="lab" for="twCat">Category</label><select id="twCat"></select></div><div><label class="lab" for="twLang">Language</label><input id="twLang" placeholder="en" maxlength="8"></div></div>
+      <label class="check"><input type="checkbox" id="twKids"> Made for kids</label>
+      <label class="check"><input type="checkbox" id="twNotify" checked> Notify subscribers</label>
+      <label class="check"><input type="checkbox" id="twSynth"> Altered or synthetic content (YouTube's disclosure)</label>
+      <label class="lab" for="twThumbFile">Own thumbnail <span class="muted">(empty = thumbnail A)</span></label><input id="twThumbFile" type="file" accept="image/jpeg,image/png"><input id="twThumbPath" placeholder="…or an image path in the repo: twin/…/own.jpg" spellcheck="false">
+      <div class="muted">Playlists aren't offered (Ink has no playlist list yet); comments stay as the channel's default.</div>
+    </div></details>
+    <div class="row"><button class="primary" id="twGo" disabled>Start</button><span class="msg" id="twMsg"></span></div>
+  </section>
+  <section class="card" id="twNow" data-page="twin" hidden></section>
+  <div id="twResults" data-page="twin" hidden class="stackcards"></div>
+
+  <!-- ================= Shorts: the switches and each channel's Shorts / BZ -->
+  <section class="card" id="shortsCard" data-page="shorts" hidden>
+    <div class="row between"><h2>Shorts</h2><span class="muted" id="shSeen"></span></div>
+    <div class="set"><span>Trend scout <small class="muted">finds stories by itself</small></span><span class="seg" data-sw="scout"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+    <div class="set"><span>Shorts a day <small class="muted">per channel, unless set below</small></span><select data-num="inkShortsPerDay"></select></div>
+    <div class="set"><span>BZ Shorts <small class="muted">montage remakes</small></span><span class="seg" data-sw="bz"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+    <div class="set"><span>BZ share <small class="muted">of the BZ channels' slots</small></span><select id="bzShare"><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1">All</option></select></div>
+    <div class="set"><span>Only BZ Shorts</span><span class="seg" data-sw="bzonly"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+    <div class="set"><span>BZ mix <small class="muted">when a remake lacks footage</small></span><span class="seg" data-sw="bzmix"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+    <div class="set"><span>New montage every <small class="muted">n-th BZ Short (0 = remakes only)</small></span><select id="bzNew"><option value="0">Off</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></div>
+    <div class="row"><button id="bzMake">Make one BZ Short for review</button><span class="msg" id="shMsg"></span></div>
+  </section>
+  <section class="card" id="shortsChans" data-page="shorts" hidden>
+    <h2>Per channel</h2>
+    <div class="list" id="shChans"></div>
   </section>
 
-  <details id="forget" hidden><summary>This device</summary><p><button id="forgetBtn">Forget the token on this device</button></p></details>
+  <!-- ================= Stats -->
+  <section class="card" id="statsCard" data-page="stats" hidden>
+    <div class="row between"><h2>Stats</h2><span class="muted" id="statsAt"></span></div>
+    <div class="seg" id="range"><button data-r="last">Since refresh</button><button data-r="1h">1 h</button><button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="28d">28 days</button></div>
+    <div class="tiles" id="tiles"></div>
+    <div><div class="muted" style="margin-bottom:6px" id="barsTitle">Views gained per day (all channels)</div><div class="bars" id="bars"></div><div class="barlab" id="barlab"></div></div>
+    <div class="row"><button class="primary" id="statsRefresh">Refresh</button><span class="msg" id="statsMsg"></span></div>
+    <details id="keyBox"><summary>YouTube API key (live numbers without the Mac)</summary><p class="muted">With a YouTube Data API key, Refresh reads YouTube directly from this device — the Mac can be off. The key stays in this browser only.</p><div class="row"><input id="ytKey" type="password" placeholder="AIza…" autocomplete="off" style="flex:1;min-width:0"><button id="saveKey">Save</button></div><div class="msg" id="keyMsg"></div></details>
+  </section>
+  <section class="card" id="statsChans" data-page="stats" hidden><h2>Channels</h2><div id="schans"></div></section>
+  <section class="card" id="statsVids" data-page="stats" hidden>
+    <div class="row between"><h2 id="vhead">Shorts</h2><div class="row"><select id="vkind"><option value="short">Shorts</option><option value="long">Long videos</option><option value="">All videos</option></select><select id="vsort"><option value="views">Most views</option><option value="gain">Most new views</option><option value="rising">Rising now</option><option value="newest">Newest</option><option value="likes">Most likes</option></select><select id="vch"><option value="">All channels</option></select></div></div>
+    <div id="svids"></div>
+  </section>
+
+  <!-- ================= Sources (16 Dec): Ink's remote/sources.json; changes go as "sources …" commands -->
+  <section class="card" id="srcCard" data-page="sources" hidden>
+    <div class="row between"><h2>Sources</h2><span class="muted" id="srcSeen"></span></div>
+    <p class="muted" style="margin:0">The channels each of your channels remakes from, and the library's sources. Tick <b>This is my channel</b> only for your own channels: what comes from a ticked channel gets its watermarks removed first. Unticked ones are never changed.</p>
+    <select id="srcPick"></select>
+    <div class="list" id="srcList"></div>
+    <input id="srcAdd" placeholder="@handle or the channel link" spellcheck="false" autocapitalize="off">
+    <div class="row"><label class="check"><input type="checkbox" id="srcAddMine"> This is my channel</label><button id="srcAddBtn">Add</button></div>
+    <div class="msg" id="srcMsg"></div>
+  </section>
+
+  <!-- ================= More: download, channels and sign-in, commands, switches, log, this device -->
+  <section class="card" id="dlCard" data-page="more" hidden>
+    <h2>Download a video</h2>
+    <input id="dlUrl" type="url" inputmode="url" placeholder="https://youtube.com/shorts/…" autocomplete="off">
+    <div class="muted">YouTube, Shorts, TikTok, Instagram, X and most video sites. Your Mac fetches it for a moment (nothing is kept there), then it saves on this device. When the Mac is off, a public download server is asked instead.</div>
+    <div class="row"><select id="dlQ"><option value="1080">Best (up to 1080p)</option><option value="720">720p</option><option value="480">480p (smaller)</option><option value="audio">Audio only</option></select><button class="primary" id="dlBtn">Download</button><button id="dlPhone" title="Needs the Ink Download shortcut (one-time setup)">On this phone</button></div>
+    <div class="msg" id="dlMsg"></div>
+    <div id="dlList"></div>
+  </section>
+  <section class="card" id="chanCard" data-page="more" hidden>
+    <h2>Channels</h2>
+    <div class="list" id="chans"></div>
+    <div id="connectBody" class="muted">Connect a channel: Ink asks Google for a short code, then you open google.com/device on this phone, type the code and pick the channel.</div>
+    <div class="row"><button id="connect">Connect a channel</button><button id="cancel" hidden>Cancel</button><span class="msg" id="connMsg"></span></div>
+  </section>
+  <section class="card" id="cmdCard" data-page="more" hidden>
+    <h2>Command</h2>
+    <div class="muted">Any Ink command, one per line (e.g. <code>switches</code>, <code>scout log</code>, <code>stop job …</code>). Ink runs them within a minute.</div>
+    <textarea id="cmdBox" style="min-height:70px" spellcheck="false" autocapitalize="off"></textarea>
+    <div class="row"><button class="primary" id="cmdSend">Send</button><span class="msg" id="cmdMsg"></span></div>
+    <h2 style="margin-top:6px">Ink's last answers</h2>
+    <div id="lastLog" class="log"></div>
+  </section>
+  <section class="card" id="swCard" data-page="more" hidden>
+    <details><summary>All switches</summary><div class="list" id="swList"></div><div class="msg" id="swMsg"></div></details>
+  </section>
+  <details id="forget" data-page="more" hidden><summary>This device</summary><p><button id="forgetBtn">Forget the token on this device</button></p></details>
 </main>
 <script>
 const REPO = 'amedaadwa/ink-lab', API = `https://api.github.com/repos/${REPO}/contents/`;
@@ -170,7 +286,7 @@ async function putFile(path, text, message, sha) { const r = await fetch(API + p
 // add lines to an inbox file (keeps what Ink has not taken yet)
 async function append(path, head, lines, message) { for (let i = 0; i < 3; i++) { try { const f = await getFile(path); const cur = (f?.text || head).replace(/\s*$/, '\n'); await putFile(path, cur + lines.join('\n') + '\n', message, f?.sha); return; } catch (e) { if (i === 2 || !/same moment/.test(e.message)) throw e; } } }
 const TOPICS_HEAD = '# Ink Remote — write one headline per line (optional: | what it is about). Ink adds them to the queue within a minute, then clears this file.\n';
-const CONTROL_HEAD = '# Ink Remote — one command per line: pause · resume · connect · cancel connect · stats. Ink runs them within a minute, then clears this file.\n';
+const CONTROL_HEAD = '# Ink Remote — one command per line: pause · resume · stop · go · connect · stats · twin full <link> :: <channel> … Ink runs them within a minute, then clears this file.\n';
 const TOPIC_COLORS = { celebrity: '#FF2E7E', wrestling: '#E21B24', sports: '#1E90FF', music: '#A855F7', film: '#F5C451', tv: '#22C55E', internet: '#06B6D4', gaming: '#84CC16', politics: '#3B82F6', news: '#F97316', tech: '#8B5CF6' };
 
 const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
@@ -187,10 +303,17 @@ async function load() {
     S = JSON.parse(f.text); render();
   } catch (e) { $('seen').textContent = e.message; }
 }
-let tab = 'control'; try { tab = localStorage.getItem('inkRemoteTab') || 'control'; } catch {}
-const CONTROL = ['statusCard', 'addCard', 'connectCard', 'queueCard', 'chanCard'], STATS = ['statsCard', 'statsChans', 'statsVids'], SOURCES = ['srcCard'];
-function show(on) { if (on) setTimeout(dlFromClaude, 0); $('setup').hidden = on; $('tabs').hidden = !on; $('dlCard').hidden = !on; $('forget').hidden = !on; for (const id of CONTROL) $(id).hidden = !on || tab !== 'control'; for (const id of STATS) $(id).hidden = !on || tab !== 'stats'; for (const id of SOURCES) $(id).hidden = !on || tab !== 'sources'; for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab); }
-for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); if (tab === 'stats') loadStats(); if (tab === 'sources') loadSources(); };
+// 16 Dec reorganisation (owner: "the UI is messy"): six tabs — Home (what runs, pause / resume / stop, add stories, queue), Twin,
+// Shorts (switches + per channel), Stats, Sources, More (download, channels, commands, switches, log, this device)
+const TABS = ['home', 'twin', 'shorts', 'stats', 'sources', 'more'];
+let tab = 'home'; try { const t = localStorage.getItem('inkRemoteTab'); tab = TABS.includes(t) ? t : t === 'control' ? 'home' : 'home'; } catch {}
+function show(on) {
+  if (on) setTimeout(dlFromClaude, 0);
+  $('setup').hidden = on; $('tabs').hidden = !on;
+  for (const el of document.querySelectorAll('[data-page]')) el.hidden = !on || el.dataset.page !== tab;
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+}
+for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { tab = b.dataset.tab; try { localStorage.setItem('inkRemoteTab', tab); } catch {} show(!!token); scrollTo(0, 0); if (tab === 'stats') loadStats(); if (tab === 'sources') loadSources(); if (S) renderExtra(); };
 function render() {
   const fresh = Date.now() - S.at < 5 * 60000;
   $('seen').textContent = `Ink wrote ${ago(S.at)}`;
@@ -209,6 +332,7 @@ function render() {
     $('cancel').hidden = true;
     $('connectBody').innerHTML = k?.state === 'done' && Date.now() - S.at < 30 * 60000 ? `<span class="pill ok"><span class="dot"></span>${esc(k.channel)} connected</span>` : k?.state === 'failed' || k?.state === 'denied' ? `<span class="pill bad">${esc(k.error || 'Google sign-in was not allowed')}</span>` : 'Ink asks Google for a short code. Then you open google.com/device on this phone, type the code and pick the channel.';
   }
+  renderExtra();
 }
 // after a command: look every 15 s for 3 minutes, so the code or the change shows up
 function watch() { clearInterval(pollTimer); let n = 0; pollTimer = setInterval(() => { load(); if (++n >= 12) clearInterval(pollTimer); }, 15000); }
@@ -575,6 +699,209 @@ $('statsRefresh').onclick = async () => {
   await command('stats', $('statsMsg'), ytKey ? `Live from YouTube ✓ ${hm(liveAt || Date.now())} — the Mac adds Analytics within 1–2 minutes.` : 'Asked — Ink reads YouTube and shares the numbers within 1–2 minutes.');
   let n = 0; const t = setInterval(async () => { const old = sharedAt; await loadStats(); if (sharedAt !== old || ++n >= 12) clearInterval(t); }, 15000);
 };
+
+// ------------------------------------------------------------------ 16 Dec: Home extras, Twin, Shorts, More (all from remote/status.json;
+// every action is one control command — the same lines the Ink panel sends; no token or key is ever written anywhere)
+const say = (el, t, c = 'msg') => { el.textContent = t; el.className = c; };
+const confirmCmd = (q, c, el, done) => { if (confirm(q)) command(c, el, done); };
+const when = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const mmss = (s) => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+function renderExtra() { if (!S) return; renderHome(); renderTwin(); renderShorts(); renderMore(); }
+function renderHome() {
+  $('inkVer').textContent = S.ink ? `Ink ${S.ink}${S.engine?.version ? ' · engine ' + S.engine.version : ''}` : '';
+  $('stopAll').hidden = !!S.stopped; $('goAll').hidden = !S.stopped;
+  const rows = (S.jobs || []).map((j) => `<div class="item"><div class="h">${esc(j.topic || j.title || j.id)}</div><span class="pill warn">${esc(j.phase || 'making')}</span><div class="m">${esc(j.channel || '')}${j.stage ? ' · ' + esc(j.stage) : ''}${j.why ? ' · ' + esc(j.why) : ''}</div></div>`);
+  const tw = S.twin?.current;
+  if (tw && ['running', 'needs-script'].includes(tw.state)) rows.unshift(`<div class="item"><div class="h">Twin → ${esc(tw.channel)}</div><span class="pill warn">${esc(tw.step || tw.stage)}</span><div class="m">${esc(tw.mode)} · started ${esc(when(tw.started || tw.at))} · <a href="#" data-goto="twin">open Twin</a></div></div>`);
+  $('nowList').innerHTML = rows.join('') || '<div class="muted">Nothing running right now.</div>';
+  for (const a of document.querySelectorAll('[data-goto]')) a.onclick = (e) => { e.preventDefault(); document.querySelector(`#tabs [data-tab="${a.dataset.goto}"]`).click(); };
+}
+$('stopAll').onclick = () => confirmCmd('Stop everything Ink is doing (queue paused, scout off, running videos stopped)?', 'stop', $('ctlMsg'), 'Sent — Ink stops within a minute.');
+$('goAll').onclick = () => command('go', $('ctlMsg'), 'Sent — Ink starts again within a minute.');
+
+// ---- Twin
+const STAGES = ['download', 'takeapart', 'script', 'voice', 'pool', 'edit', 'render', 'check', 'upload'];
+const MODES = { cut: 'everything cut from your original (fastest, no hunting)', mix: 'a few fresh clips (up to the hunt size), the rest cut from your original', hunt: 'fresh footage only, nothing from the original (slowest)' };
+const CATS = { 1: 'Film & Animation', 2: 'Autos & Vehicles', 10: 'Music', 15: 'Pets & Animals', 17: 'Sports', 19: 'Travel & Events', 20: 'Gaming', 22: 'People & Blogs', 23: 'Comedy', 24: 'Entertainment', 25: 'News & Politics', 26: 'Howto & Style', 27: 'Education', 28: 'Science & Technology' };
+const YT_LINK = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?\S*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[\w-]{11}\S*$/i;
+const HOUR_MS = 3600e3, VERIFY = 'Verify this channel at youtube.com/verify, then press Retry thumbnail';
+let twVis = '', twMode = '', twFormReady = false;
+const v1 = (s) => String(s ?? '').replace(/::/g, ':').replace(/\r?\n/g, '\\n');
+const isoLocal = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+function twForm() {
+  const sw = S.switches || {};
+  if (!twFormReady) { twFormReady = true; twVis = ['off', 'draft', 'schedule', 'public'].includes(sw.inkTwinUpload) ? sw.inkTwinUpload : 'off'; twMode = sw.inkTwinMode || 'mix'; $('twHunt').value = sw.inkTwinHuntMax ?? 3;
+    $('twCat').innerHTML = Object.entries(CATS).map(([k, n]) => `<option value="${k}"${String(sw.ytCategory || '24') === k ? ' selected' : ''}>${esc(n)}</option>`).join(''); }
+  const ch = (S.channels || []).filter((c) => c.title), keep = $('twCh').value, keepUp = $('twUpCh').value;
+  $('twCh').innerHTML = `<option value="" disabled${keep ? '' : ' selected'}>Pick a channel…</option>` + ch.map((c) => `<option${c.title === keep ? ' selected' : ''}>${esc(c.title)}${c.connected ? '' : ' (not connected)'}</option>`).join('');
+  for (const o of $('twCh').options) if (o.value) o.value = o.textContent.replace(/ \(not connected\)$/, '');
+  if (keep) $('twCh').value = keep;
+  $('twUpCh').innerHTML = '<option value="">The same channel</option>' + ch.map((c) => `<option${c.title === keepUp ? ' selected' : ''}>${esc(c.title)}</option>`).join('');
+  twPaint(); twReady();
+}
+function twPaint() {
+  for (const b of $('twVis').querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === twVis);
+  for (const b of $('twMode').querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === twMode);
+  $('twModeNote').textContent = twMode ? `${twMode[0].toUpperCase() + twMode.slice(1)}: ${MODES[twMode]}` : '';
+  $('twAt').hidden = twVis !== 'schedule';
+  $('twVisNote').textContent = twVis === 'off' ? 'Made and kept on your Mac — check it, then press Upload on its card when you want it on YouTube.' : twVis === 'draft' ? 'Uploads by itself as a private draft when it is done — you publish it in Studio.' : twVis === 'public' ? 'Uploads by itself and goes public when it is done (kept private if the final check finds a problem).' : 'Uploads by itself, private until the time you pick (at least 1 hour ahead).';
+}
+function twReady() {
+  const link = $('twLink').value.trim(), okLink = YT_LINK.test(link), okCh = !!$('twCh').value, at = Date.parse($('twAt').value || '');
+  const okAt = twVis !== 'schedule' || at >= Date.now() + HOUR_MS;
+  $('twGo').disabled = !(okLink && okCh && okAt);
+  say($('twMsg'), link && !okLink ? 'That is not a YouTube video link.' : !okCh ? 'Pick the channel first.' : !okAt ? 'Pick a time at least 1 hour ahead.' : '');
+}
+for (const b of $('twVis').querySelectorAll('button')) b.onclick = () => { twVis = b.dataset.v; command(`set inkTwinUpload ${twVis}`, $('twVisNote'), '').then(twPaint); // the last choice is remembered (Ink's switch)
+   if (twVis === 'schedule' && !$('twAt').value) { const d = new Date(Date.now() + 2 * HOUR_MS); d.setMinutes(0, 0, 0); $('twAt').value = isoLocal(+d); } twPaint(); twReady(); };
+for (const b of $('twMode').querySelectorAll('button')) b.onclick = () => { twMode = b.dataset.m; twPaint(); command(`set inkTwinMode ${twMode}`, $('twMsg'), `Mode ${twMode} saved as your default.`); };
+$('twHunt').onchange = () => { const n = Math.max(0, Math.min(8, Math.round(+$('twHunt').value || 0))); $('twHunt').value = n; command(`set inkTwinHuntMax ${n}`, $('twMsg'), `Hunt size ${n} saved as your default.`); };
+$('twLink').oninput = twReady; $('twCh').onchange = twReady; $('twAt').oninput = twReady; 
+$('twTitle').onchange = () => { $('twTitleOwn').hidden = $('twTitle').value !== 'custom'; };
+// a picture from this device goes into the repo (twin/own/…), then the command names its path
+const fileB64 = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+async function putImage(path, f) { if (f.size > 2.9e6) throw new Error('Pick an image under 3 MB.'); const old = await getFile(path).catch(() => null); const r = await fetch(API + path, { method: 'PUT', headers: hdr(), body: JSON.stringify({ message: `Ink Remote: ${path}`, content: await fileB64(f), ...(old?.sha ? { sha: old.sha } : {}) }) }); if (!r.ok) throw new Error(`GitHub answered ${r.status}`); return path; }
+$('twGo').onclick = async () => {
+  $('twGo').disabled = true;
+  try {
+    const kv = [], t = $('twTitle').value;
+    if (t === 'custom') { const own = $('twTitleOwn').value.trim(); if (own) kv.push(`title=${v1(own)}`); } else if (t !== '1') kv.push(`title=${t}`);
+    if (+$('twHunt').value !== +(S.switches?.inkTwinHuntMax ?? 3)) kv.push(`huntmax=${+$('twHunt').value}`);
+    if ($('twUpCh').value) kv.push(`uploadto=${v1($('twUpCh').value)}`);
+    if ($('twDesc').value.trim()) kv.push(`description=${v1($('twDesc').value.trim())}`);
+    if ($('twTags').value.trim()) kv.push(`tags=${v1($('twTags').value.trim())}`);
+    kv.push(`category=${$('twCat').value}`);
+    if ($('twLang').value.trim()) kv.push(`language=${$('twLang').value.trim()}`);
+    if ($('twKids').checked) kv.push('kids=yes'); if (!$('twNotify').checked) kv.push('notify=off'); if ($('twSynth').checked) kv.push('synthetic=on');
+    const f = $('twThumbFile').files?.[0];
+    if (f) { say($('twMsg'), 'Sending your thumbnail…'); kv.push(`thumb=${await putImage(`twin/own/${Date.now().toString(36)}.${f.type === 'image/png' ? 'png' : 'jpg'}`, f)}`); }
+    else if ($('twThumbPath').value.trim()) kv.push(`thumb=${$('twThumbPath').value.trim()}`);
+    const vis = twVis === 'off' ? 'keep' : twVis === 'schedule' ? `schedule ${new Date($('twAt').value).toISOString()}` : twVis;
+    const line = [`twin full ${$('twLink').value.trim()}`, v1($('twCh').value), ...($('twHost').checked ? ['host'] : []), twMode, vis, ...kv].join(' :: ');
+    await command(line, $('twMsg'), `Sent — Ink starts the twin within a minute${vis === 'keep' ? '; it stays on your Mac until you press Upload' : ' and uploads it by itself when it is done'}.`);
+    $('twLink').value = ''; $('twThumbFile').value = '';
+  } catch (e) { say($('twMsg'), e.message, 'msg bad'); }
+  twReady();
+};
+const imgUrls = new Map();
+async function repoImg(img, path) {
+  if (!path || path.startsWith('local:')) { img.alt = path ? 'Your own picture (picked on the Mac)' : 'No picture yet'; return; }
+  if (imgUrls.has(path)) { img.src = imgUrls.get(path); return; }
+  try { const r = await fetch(API + path + '?t=' + Date.now(), { headers: { ...hdr(), Accept: 'application/vnd.github.raw' }, cache: 'no-store' }); if (!r.ok) throw new Error(); const u = URL.createObjectURL(await r.blob()); imgUrls.set(path, u); img.src = u; } catch { img.alt = 'Not in the repo yet'; }
+}
+function twNow(c) {
+  const box = $('twNow');
+  if (!c || !['running', 'needs-script'].includes(c.state)) { box.innerHTML = c?.state === 'stopped' ? `<h2>Stopped</h2><div class="muted">${esc(c.stopNote || '')}</div>` : c?.state === 'failed' ? `<h2>Last twin failed</h2><div class="bad">${esc(c.error || '')}</div>` : '<h2>Nothing being made</h2><div class="muted">Paste a link above.</div>'; return; }
+  const i = STAGES.indexOf(c.step);
+  box.innerHTML = `<div class="row between"><h2>Making a twin → ${esc(c.channel)}</h2><button id="twStop" class="danger-ghost">Stop</button></div>
+    <div class="stages">${STAGES.map((s, k) => `<span class="${k < i ? 'done' : k === i ? 'now' : ''}">${k < i ? '✓ ' : ''}${s}</span>`).join('')}</div>
+    <div class="muted">${esc(c.mode)}${c.mode === 'mix' ? ` (hunt ≤ ${c.huntMax ?? '?'})` : ''} · started ${esc(when(c.started || c.at))}${c.upload && c.upload !== 'off' ? ` · then ${c.upload === 'private' ? 'a draft' : esc(c.upload)}` : ' · make only'}${c.state === 'needs-script' ? ' · Claude is writing the script' : ''}</div>
+    <a class="muted" href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.url)}</a>
+    <div class="muted">Stop is best-effort: Ink stops driving it at once and the engine marks it stopped, but a step already running on the Mac (a download or a render) finishes in the background.</div><div class="msg" id="twStopMsg"></div>`;
+  $('twStop').onclick = () => confirmCmd('Stop this twin?', `twin stop ${c.id}`, $('twStopMsg'), 'Sent — it stops within a minute.');
+}
+function uploadLine(o) {
+  const kv = [`description=${v1(o.description)}`, `tags=${v1(o.tags)}`, `kids=${o.kids ? 'yes' : 'no'}`, `notify=${o.notify ? 'on' : 'off'}`, `synthetic=${o.synthetic ? 'on' : 'off'}`, ...(o.again ? ['again=yes'] : [])];
+  return [`twin upload ${o.id}`, v1(o.channel), /^([1-3]|orig)$/.test(o.title) ? o.title : v1(o.title), o.privacy === 'schedule' ? `schedule ${o.publishAt}` : o.privacy, ...kv].join(' :: ');
+}
+function twCard(r) {
+  const el = document.createElement('section'); el.className = 'card';
+  if (r.state !== 'done') { el.innerHTML = `<div class="row between"><h2>${esc(r.original || r.url)}</h2><span class="pill ${r.state === 'running' ? 'warn' : 'bad'}">${esc(r.state)}</span></div><div class="muted">→ ${esc(r.channel)} · ${esc(r.mode)} · ${esc(when(r.at))}</div>${r.error ? `<div class="bad">${esc(r.error)}</div>` : ''}`; return el; }
+  const u = r.upload, th = r.thumb;
+  const up = !u?.state ? `<div class="muted">${r.plan && r.plan.privacy !== 'off' ? 'Uploading soon…' : 'Kept on your Mac — not on YouTube yet. Upload below when you are happy with it (it sends the file as it is then).'}</div>`
+    : u.state === 'uploading' ? `<div>Uploading to ${esc(u.channel)}… ${u.progress != null ? Math.round(u.progress * 100) + ' %' : ''}</div>`
+    : u.state === 'failed' ? `<div class="bad">Upload failed: ${esc(u.error)}</div>`
+    : `<div>On YouTube · ${esc(u.channel)} · ${esc(u.privacy === 'schedule' ? 'scheduled for ' + when(u.publishAt) : u.privacy === 'private' ? 'private (draft)' : u.privacy)}<br><a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.url)}</a> · <a href="${esc(u.studio)}" target="_blank" rel="noopener">Studio</a></div>
+      ${u.heldPrivate?.length ? `<div class="warn">⚠ Kept PRIVATE instead of ${esc(u.asked === 'schedule' ? 'scheduled' : u.asked)}: ${esc(u.heldPrivate.join('; '))}. Check it, then publish it in Studio.</div>` : ''}
+      <div class="row"><span class="${u.thumb === 'verify' ? 'warn' : ''}">Thumbnail: ${u.thumb === 'set' ? 'set ✓' : u.thumb === 'setting' ? 'setting…' : esc(u.thumb === 'verify' ? VERIFY : u.thumbError || u.thumb || '—')}</span>${u.thumb && !['set', 'setting'].includes(u.thumb) ? '<button data-a="retry">Retry thumbnail</button>' : ''}</div>`;
+  const tOpts = (r.titles || []).map((t, i) => `<option value="${i + 1}">${i + 1}. ${esc(t)}</option>`).join('') + `<option value="orig">Original: ${esc(r.original)}</option><option value="custom">My own title…</option>`;
+  el.innerHTML = `<div class="row between"><h2>${esc(r.titles?.[0] || r.original || r.id)}</h2><span class="muted">${esc(when(r.doneAt))}</span></div>
+    <img class="sheet" data-img="${esc(r.sheet || '')}" alt="Contact sheet: original | twin per beat">
+    <div><div class="lab">Titles</div><ol class="titles">${(r.titles || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ol><div class="muted">Original: ${esc(r.original)}</div></div>
+    <div class="kv"><b>For</b><span>${esc(r.channel)} · ${esc(r.mode)}</span>${r.reusedShare != null ? `<b>Reuse</b><span>${Math.round(r.reusedShare * 100)} % reused from the original</span>` : ''}<b>Length</b><span>${r.duration ? mmss(r.duration) : '?'}</span>
+      <b>Check</b><span>${r.checkOk ? 'ok' : r.checkOk === false ? 'needs a look' : 'n/a'}${r.weak ? ` · ${r.weak} weak beat${r.weak === 1 ? '' : 's'}` : ''}${r.draft ? ' · DRAFT (placeholders left)' : ''}</span><b>On the Mac</b><span class="path">${esc(r.macPath || '?')}</span>${r.fileAt ? `<b>File</b><span>changed ${esc(when(r.fileAt))}${u?.fileAt && u.fileAt !== r.fileAt ? ' — newer than the uploaded copy' : ''}</span>` : ''}</div>
+    <div class="btnrow"><button data-a="open">Open on the Mac</button></div>
+    <div class="lab">Thumbnail ${th?.own ? '(your own)' : 'A'} · ${esc(th?.state || 'none yet')}</div><img class="thumbimg" data-img="${esc(th?.path || '')}" alt="Thumbnail">
+    <div class="btnrow"><button data-a="make">${th && !th.own ? 'Make A again' : 'Make thumbnail'}</button></div>
+    <details><summary>Replace the thumbnail…</summary><div class="stack"><input type="file" accept="image/jpeg,image/png" data-a="pick"><input data-f="tpath" placeholder="…or a repo path: twin/…/x.jpg"><div class="row"><button data-a="use">Use this picture</button></div></div></details>
+    ${up}
+    <details${!u?.state ? ' open' : ''}><summary>${u?.state === 'done' ? 'Upload again…' : 'Upload to YouTube'}</summary><div class="stack">
+      <label class="lab">Channel</label><select data-f="ch">${(S.channels || []).map((c) => `<option${c.title === (r.plan?.channel || r.channel) ? ' selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
+      <label class="lab">Title</label><select data-f="title">${tOpts}</select><input data-f="own" hidden maxlength="100" placeholder="Your title">
+      <label class="lab">Visibility</label><select data-f="vis"><option value="private">Draft (private)</option><option value="schedule">Scheduled</option><option value="public">Public now</option><option value="unlisted">Unlisted</option></select><input data-f="at" type="datetime-local" hidden>
+      <label class="lab">Description</label><textarea data-f="desc" style="min-height:80px">${esc(r.description)}</textarea>
+      <label class="lab">Tags</label><input data-f="tags" value="${esc((r.tags || []).join(', '))}">
+      <label class="check"><input type="checkbox" data-f="kids"> Made for kids</label><label class="check"><input type="checkbox" data-f="notify" checked> Notify subscribers</label><label class="check"><input type="checkbox" data-f="synth"> Altered or synthetic content</label>
+      <div class="row"><button class="primary" data-a="up">Upload</button></div></div></details>
+    <div class="msg" data-f="msg"></div>`;
+  const q = (f) => el.querySelector(`[data-f="${f}"]`), A = (a) => el.querySelector(`[data-a="${a}"]`), msg = q('msg');
+  for (const im of el.querySelectorAll('[data-img]')) repoImg(im, im.dataset.img);
+  A('open').onclick = () => command(`twin open ${r.id}`, msg, 'Sent — it opens on the Mac within a minute.');
+  A('make').onclick = () => command(`twin thumb make ${r.id}`, msg, 'Sent — thumbnail A is made in a few minutes.');
+  A('retry')?.addEventListener('click', () => command(`twin thumb retry ${r.id}`, msg, 'Sent — Ink tries the thumbnail again within a minute.'));
+  A('use').onclick = async () => { try { const f = A('pick').files?.[0]; const p = f ? await putImage(`twin/${r.id}/own.${f.type === 'image/png' ? 'png' : 'jpg'}`, f) : q('tpath').value.trim(); if (!p) return say(msg, 'Pick a picture or type its repo path.', 'msg bad'); imgUrls.delete(p); await command(`twin thumb use ${r.id} ${p}`, msg, `Sent — ${p} is its thumbnail within a minute${u?.videoId || u?.state === 'done' ? '; then press Retry thumbnail' : ''}.`); } catch (e) { say(msg, e.message, 'msg bad'); } };
+  q('title').onchange = () => { q('own').hidden = q('title').value !== 'custom'; };
+  q('vis').onchange = () => { q('at').hidden = q('vis').value !== 'schedule'; if (!q('at').value) q('at').value = isoLocal(Date.now() + 2 * HOUR_MS); };
+  A('up').onclick = () => {
+    const privacy = q('vis').value, at = Date.parse(q('at').value || ''), title = q('title').value === 'custom' ? q('own').value.trim() : q('title').value;
+    if (privacy === 'schedule' && !(at >= Date.now() + HOUR_MS)) return say(msg, 'Pick a time at least 1 hour ahead.', 'msg bad');
+    if (!title) return say(msg, 'Type the title.', 'msg bad');
+    if (u?.state === 'done' && !confirm('This twin is on YouTube already. Upload a second copy?')) return;
+    command(uploadLine({ id: r.id, channel: q('ch').value, title, privacy, publishAt: privacy === 'schedule' ? new Date(at).toISOString() : null, description: q('desc').value, tags: q('tags').value, kids: q('kids').checked, notify: q('notify').checked, synthetic: q('synth').checked, again: u?.state === 'done' }), msg, 'Sent — Ink uploads it within a minute.');
+  };
+  return el;
+}
+function renderTwin() {
+  twForm(); twNow(S.twin?.current);
+  if (document.activeElement?.closest?.('#twResults')) return; // never redraw under the owner's typing
+  const L = S.twin?.results || [];
+  $('twResults').replaceChildren(...L.map(twCard));
+  if (!L.length) $('twResults').innerHTML = '<section class="card"><div class="muted">No twins yet.</div></section>';
+}
+
+// ---- Shorts: the switches and each channel's Shorts / BZ
+function segOn(name, on) { const s = document.querySelector(`[data-sw="${name}"]`); if (s) for (const b of s.querySelectorAll('button')) b.classList.toggle('on', (b.dataset.v === 'on') === !!on); }
+function renderShorts() {
+  const sw = S.switches || {}, bz = S.bz || { on: false, channels: [], share: 0.5 };
+  $('shSeen').textContent = `Ink wrote ${ago(S.at)}`;
+  segOn('scout', sw.inkScout !== false); segOn('bz', bz.on); segOn('bzonly', sw.inkBzOnly); segOn('bzmix', bz.mix !== false);
+  const pd = document.querySelector('[data-num="inkShortsPerDay"]'); if (!pd.options.length) pd.innerHTML = Array.from({ length: 20 }, (_, i) => `<option>${i + 1}</option>`).join(''); pd.value = String(sw.inkShortsPerDay ?? 5);
+  $('bzShare').value = String(bz.share ?? 0.5); $('bzNew').value = String(bz.newEvery ?? 3);
+  const on = new Set(bz.channels || []), newOnly = new Set(bz.newOnly || []);
+  $('shChans').innerHTML = (S.channels || []).map((c) => `<div class="item" data-ch="${esc(c.title)}"><div class="h">${esc(c.title)}</div><span class="muted">${esc(c.topic || '')}</span><div class="m" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px">
+      <label>Shorts a day <select data-c="slots"><option value="default">default</option>${Array.from({ length: 21 }, (_, i) => `<option${c.slots === i ? ' selected' : ''}>${i}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" data-c="bz"${on.has(c.id) ? ' checked' : ''}> BZ</label>
+      <label class="check"><input type="checkbox" data-c="newonly"${newOnly.has(c.id) ? ' checked' : ''}> new montages only</label>
+      <label>BZ weight <select data-c="weight"><option value="default">default</option>${['0.5', '1', '1.5', '2', '3'].map((w) => `<option${String(bz.weights?.[c.id] ?? '') === w ? ' selected' : ''}>${w}</option>`).join('')}</select></label></div></div>`).join('') || '<div class="muted">No channels yet.</div>';
+  for (const row of document.querySelectorAll('#shChans [data-ch]')) {
+    const t = row.dataset.ch, g = (k) => row.querySelector(`[data-c="${k}"]`);
+    g('slots').onchange = () => command(`slots ${t} ${g('slots').value}`, $('shMsg'), `Sent — ${t}: ${g('slots').value} Shorts a day.`);
+    g('bz').onchange = () => command(`bz ${g('bz').checked ? 'on' : 'off'} ${t}`, $('shMsg'), `Sent — BZ ${g('bz').checked ? 'on' : 'off'} for ${t}.`);
+    g('newonly').onchange = () => command(`bz new only ${t} ${g('newonly').checked ? 'on' : 'off'}`, $('shMsg'), 'Sent.');
+    g('weight').onchange = () => command(`bz weight ${t} ${g('weight').value}`, $('shMsg'), 'Sent.');
+  }
+}
+const SEG_CMD = { scout: (v) => `scout ${v}`, bz: (v) => `bz ${v}`, bzonly: (v) => `set inkBzOnly ${v}`, bzmix: (v) => `bz mix ${v}` };
+for (const s of document.querySelectorAll('[data-sw]')) for (const b of s.querySelectorAll('button')) b.onclick = () => { segOn(s.dataset.sw, b.dataset.v === 'on'); command(SEG_CMD[s.dataset.sw](b.dataset.v), $('shMsg'), 'Sent — Ink applies it within a minute.'); };
+document.querySelector('[data-num="inkShortsPerDay"]').onchange = (e) => command(`set inkShortsPerDay ${e.target.value}`, $('shMsg'), 'Sent.');
+$('bzShare').onchange = (e) => command(`bz share ${e.target.value}`, $('shMsg'), 'Sent.');
+$('bzNew').onchange = (e) => command(`bz new every ${e.target.value}`, $('shMsg'), 'Sent.');
+$('bzMake').onclick = () => command('bz make', $('shMsg'), 'Sent — one BZ Short is made for review (kept, never uploaded).');
+
+// ---- More: raw commands, Ink's answers, every switch
+$('cmdSend').onclick = async () => {
+  const lines = $('cmdBox').value.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  if (!lines.length) return say($('cmdMsg'), 'Write a command first.', 'msg bad');
+  say($('cmdMsg'), 'Sending…');
+  try { await append('inbox/control.txt', CONTROL_HEAD, lines, `Ink Remote: ${lines.length} command(s)`); $('cmdBox').value = ''; say($('cmdMsg'), `Sent ${lines.length} — the answers show below within a minute.`); watch(); } catch (e) { say($('cmdMsg'), e.message, 'msg bad'); }
+};
+function renderMore() {
+  const L = S.last;
+  $('lastLog').innerHTML = L?.log?.length ? `<span class="muted">${esc(ago(L.at))}</span>` + L.log.map((l) => `<span>${esc(l)}</span>`).join('') : '<span class="muted">Nothing yet.</span>';
+  if (document.activeElement?.closest?.('#swList')) return;
+  $('swList').innerHTML = Object.entries(S.switches || {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `<div class="set"><span class="path">${esc(k)}</span><span class="row" style="flex-wrap:nowrap"><input data-sw-k="${esc(k)}" value="${esc(typeof v === 'object' && v !== null ? JSON.stringify(v) : v)}" style="width:130px;padding:6px 8px"><button data-sw-set="${esc(k)}">Set</button></span></div>`).join('');
+  for (const b of document.querySelectorAll('[data-sw-set]')) b.onclick = () => { const k = b.dataset.swSet, v = document.querySelector(`[data-sw-k="${CSS.escape(k)}"]`).value.trim(); if (v) command(`set ${k} ${v}`, $('swMsg'), `Sent — ${k} = ${v} (Ink's answer under Command).`); };
+}
 
 load(); restoreStats().then(async () => { if (ST) renderStats(); await loadStats(); if (ytKey && Date.now() - liveAt > 10 * 60e3) readLive(true); }); // the numbers on this device at once, then the shared ones, then live (13 Dec: by itself when the last live reading is > 10 min old)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadStats().then(() => { if (ytKey && Date.now() - liveAt > 10 * 60e3) readLive(true); }); } });
